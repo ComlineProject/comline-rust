@@ -1,0 +1,359 @@
+{
+  "commit": "22110d8be87a7f84dcf6e99ae4785b2f6abb8224",
+  "format": 1,
+  "subjects": [
+    {
+      "claims": {
+        "arrays": {
+          "note": null,
+          "proven_by": [
+            "optional_and_arrays",
+            "type_refs",
+            "shapes",
+            "cross_schema",
+            "validators",
+            "validators_on_decode",
+            "lockstep",
+            "bounds"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "async": {
+          "note": null,
+          "proven_by": [
+            "connections_async"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "bounds": {
+          "note": null,
+          "proven_by": [
+            "bounds"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "chars": {
+          "note": null,
+          "proven_by": [
+            "chars"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "connections": {
+          "note": null,
+          "proven_by": [
+            "protocol",
+            "error_shapes",
+            "validators",
+            "validators_on_decode",
+            "handshake_none",
+            "framing_datagram3",
+            "handshake_comline2",
+            "connections",
+            "connections_async",
+            "connections_jsonrpc",
+            "connections_default",
+            "format_json",
+            "format_msgpack",
+            "dependency_protocol",
+            "dependency_and_own_protocols",
+            "nested_protocol"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "constants": {
+          "note": null,
+          "proven_by": [
+            "constant",
+            "shapes",
+            "validators",
+            "validators_on_decode"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "enums": {
+          "note": null,
+          "proven_by": [
+            "enum_basic"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "errors": {
+          "note": null,
+          "proven_by": [
+            "protocol",
+            "error_shapes",
+            "lockstep",
+            "format_json",
+            "format_msgpack"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "external-std": {
+          "note": null,
+          "proven_by": [
+            "external_std"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "fixed-arrays": {
+          "note": null,
+          "proven_by": [
+            "shapes"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "format-json": {
+          "note": null,
+          "proven_by": [
+            "format_json"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "format-msgpack": {
+          "note": null,
+          "proven_by": [
+            "format_msgpack"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "format-packed": {
+          "note": null,
+          "proven_by": [
+            "protocol",
+            "error_shapes",
+            "validators",
+            "validators_on_decode",
+            "handshake_none",
+            "framing_datagram3",
+            "handshake_comline2",
+            "lockstep",
+            "connections",
+            "connections_async",
+            "connections_default",
+            "dependency_protocol",
+            "dependency_and_own_protocols",
+            "nested_protocol"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "framing-datagram3": {
+          "note": null,
+          "proven_by": [
+            "framing_datagram3",
+            "handshake_comline2",
+            "connections_default",
+            "dependency_protocol",
+            "dependency_and_own_protocols",
+            "nested_protocol"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "framing-jsonrpc": {
+          "note": null,
+          "proven_by": [
+            "framing_jsonrpc",
+            "connections_jsonrpc"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "handshake-comline2": {
+          "note": null,
+          "proven_by": [
+            "handshake_comline2",
+            "connections_default",
+            "dependency_protocol",
+            "dependency_and_own_protocols",
+            "nested_protocol"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "handshake-none": {
+          "note": null,
+          "proven_by": [
+            "handshake_none"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "imports": {
+          "note": null,
+          "proven_by": [
+            "cross_schema",
+            "import_alias",
+            "import_glob",
+            "nested_namespace",
+            "external_std",
+            "validators",
+            "validators_on_decode",
+            "dependency_protocol",
+            "dependency_and_own_protocols"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "large-fixed-arrays-nested": {
+          "note": "a fixed array over 32 elements renders only as a struct or error field's own, non-optional type (serde's derive stops at 32)",
+          "proven_by": [
+            "large_fixed_arrays_nested"
+          ],
+          "state": "unsupported",
+          "tracking": null
+        },
+        "lib-mode": {
+          "note": null,
+          "proven_by": [
+            "nested_namespace",
+            "external_std"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "nested-namespaces": {
+          "note": null,
+          "proven_by": [
+            "nested_namespace",
+            "external_std",
+            "validators",
+            "validators_on_decode",
+            "dependency_protocol",
+            "dependency_and_own_protocols",
+            "nested_protocol"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "optional-fields": {
+          "note": null,
+          "proven_by": [
+            "optional_and_arrays",
+            "type_refs",
+            "shapes",
+            "cross_schema",
+            "validators",
+            "validators_on_decode",
+            "bounds"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "protocols": {
+          "note": null,
+          "proven_by": [
+            "protocol",
+            "error_shapes",
+            "validators",
+            "validators_on_decode",
+            "framing_jsonrpc",
+            "handshake_none",
+            "framing_datagram3",
+            "handshake_comline2",
+            "lockstep",
+            "connections",
+            "connections_async",
+            "connections_jsonrpc",
+            "connections_default",
+            "format_json",
+            "format_msgpack",
+            "dependency_protocol",
+            "dependency_and_own_protocols",
+            "nested_protocol"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "structs": {
+          "note": null,
+          "proven_by": [
+            "primitives",
+            "optional_and_arrays",
+            "type_refs",
+            "protocol",
+            "shapes",
+            "cross_schema",
+            "import_alias",
+            "import_glob",
+            "nested_namespace",
+            "external_std",
+            "validators",
+            "validators_on_decode",
+            "lockstep",
+            "format_json",
+            "format_msgpack",
+            "bounds",
+            "chars",
+            "dependency_protocol",
+            "dependency_and_own_protocols",
+            "nested_protocol"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "throws": {
+          "note": null,
+          "proven_by": [
+            "protocol",
+            "error_shapes",
+            "lockstep",
+            "format_json",
+            "format_msgpack"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "type-aliases": {
+          "note": null,
+          "proven_by": [
+            "validators",
+            "validators_on_decode",
+            "bounds"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "unions": {
+          "note": "Rust has no anonymous sum type to render one as",
+          "proven_by": [
+            "unions"
+          ],
+          "state": "unsupported",
+          "tracking": null
+        },
+        "validate-on-decode": {
+          "note": null,
+          "proven_by": [
+            "validators_on_decode"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "validators": {
+          "note": null,
+          "proven_by": [
+            "validators",
+            "validators_on_decode"
+          ],
+          "state": "supported",
+          "tracking": null
+        }
+      },
+      "name": "rust"
+    }
+  ]
+}
