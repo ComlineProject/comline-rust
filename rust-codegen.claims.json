@@ -1,5 +1,5 @@
 {
-  "commit": "22110d8be87a7f84dcf6e99ae4785b2f6abb8224",
+  "commit": "86d5f2109cc97a51031dea6b692e8d51168d2c96",
   "format": 1,
   "subjects": [
     {
@@ -61,7 +61,8 @@
             "format_msgpack",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "nested_protocol"
+            "nested_protocol",
+            "connections_subset"
           ],
           "state": "supported",
           "tracking": null
@@ -145,7 +146,8 @@
             "connections_default",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "nested_protocol"
+            "nested_protocol",
+            "connections_subset"
           ],
           "state": "supported",
           "tracking": null
@@ -158,7 +160,8 @@
             "connections_default",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "nested_protocol"
+            "nested_protocol",
+            "connections_subset"
           ],
           "state": "supported",
           "tracking": null
@@ -179,7 +182,8 @@
             "connections_default",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "nested_protocol"
+            "nested_protocol",
+            "connections_subset"
           ],
           "state": "supported",
           "tracking": null
@@ -234,7 +238,8 @@
             "validators_on_decode",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "nested_protocol"
+            "nested_protocol",
+            "connections_subset"
           ],
           "state": "supported",
           "tracking": null
@@ -273,7 +278,8 @@
             "format_msgpack",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "nested_protocol"
+            "nested_protocol",
+            "connections_subset"
           ],
           "state": "supported",
           "tracking": null
