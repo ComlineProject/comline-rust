@@ -22,6 +22,7 @@ fn code_req(schemas: &[(String, Vec<FrozenUnit>)]) -> GenerateRequest {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     }
 }
 
@@ -44,6 +45,7 @@ fn lib_req(schemas: &[(String, Vec<FrozenUnit>)]) -> GenerateRequest {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     }
 }
 

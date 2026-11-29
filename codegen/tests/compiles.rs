@@ -358,6 +358,7 @@ fn build_generated_crate(label: &str, schemas: &[(String, Vec<FrozenUnit>)], ext
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     check_generated_crate(label, &req, None);
 }
@@ -469,7 +470,7 @@ fn a_generated_crate_using_a_dependencys_protocol_builds() {
         let own: Vec<_> = fx
             .schemas
             .iter()
-            .filter(|(namespace, _)| !comline_codegen::connections::is_dependency(&dependencies, namespace))
+            .filter(|(namespace, _)| !comline_codegen::connections::is_dependency(comline_codegen::protocol::Packages::named(&dependencies), namespace))
             .cloned()
             .collect();
         let mut req = GenerateRequest {
@@ -490,6 +491,7 @@ fn a_generated_crate_using_a_dependencys_protocol_builds() {
             encodings: comline_codegen::encodings::official_for("rust"),
             facts: None,
             dependencies,
+            provenance: Default::default(),
         };
         if comline_codegen::facts::needed_in(&req) {
             req.facts = Some(comline_conformance::facts_for(&own, "packed@1"));
@@ -658,6 +660,7 @@ fn generated_validators_run() {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     check_generated_crate("validators", &req, Some(VALIDATED_BEHAVIOUR));
 }
@@ -784,6 +787,7 @@ fn generated_connection_protocols_call_both_ways() {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     let files = generate_rust(&req).unwrap();
     let link = &files
@@ -925,6 +929,7 @@ fn generated_jsonrpc_connection_protocols_call_both_ways() {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     let files = generate_rust(&req).unwrap();
     let link = &files
@@ -1000,6 +1005,7 @@ fn bare_jsonrpc_names_that_would_clash_on_a_connection_are_refused() {
             encodings: comline_codegen::encodings::official_for("rust"),
             facts: None,
             dependencies: vec![],
+            provenance: Default::default(),
         };
         generate_rust(&req).map(|_| ())
     };
@@ -1041,6 +1047,7 @@ fn generated_async_connection_protocols_call_both_ways() {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     let files = generate_rust(&req).unwrap();
     let manifest = &files
@@ -1179,6 +1186,7 @@ fn game_request(schemas: &[(String, Vec<FrozenUnit>)], async_api: bool) -> Gener
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     }
 }
 
@@ -1482,6 +1490,7 @@ fn keyword_names_build_and_keep_their_wire_names() {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     check_generated_crate("keywords", &req, Some(KEYWORDS_BEHAVIOUR));
 }
@@ -1530,6 +1539,7 @@ fn a_third_party_framing_and_format_build() {
         encodings,
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     build_against_acme_stub(
         "acme",
@@ -1685,6 +1695,7 @@ fn a_third_party_handshake_runs() {
         encodings,
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     let files = generate_rust(&req).unwrap();
     let file = |end: &str| {
@@ -1761,6 +1772,7 @@ fn a_third_party_handshake_runs_on_an_async_connection() {
         encodings,
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     let stub = format!("{HELLO_STUB}{HELLO_ASYNC_STUB}");
     build_against_acme_stub("hello-async", &req, &stub, Some(HELLO_ASYNC_BEHAVIOUR));
@@ -1992,6 +2004,7 @@ fn schema_names_the_generated_code_also_uses_build_async() {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     check_generated_crate("collisions-async", &req, None);
 }
@@ -2054,6 +2067,7 @@ fn generated_bounds_are_checked_while_decoding_and_encoding() {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     check_generated_crate("bounds", &req, Some(BOUNDED_BEHAVIOUR));
 }
@@ -2291,6 +2305,7 @@ fn chat_request(
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: Some(facts),
         dependencies: vec![],
+        provenance: Default::default(),
     }
 }
 

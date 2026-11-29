@@ -56,6 +56,7 @@ fn request(fx: &Fixture, version: &str) -> GenerateRequest {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     }
 }
 
