@@ -24,7 +24,7 @@ fn request(fx: &Fixture, mode: Mode) -> GenerateRequest {
     let own: Vec<_> = fx
         .schemas
         .iter()
-        .filter(|(namespace, _)| !connections::is_dependency(&dependencies, namespace))
+        .filter(|(namespace, _)| !connections::is_dependency(comline_codegen::protocol::Packages::named(&dependencies), namespace))
         .cloned()
         .collect();
     let mut req = GenerateRequest {
@@ -45,6 +45,7 @@ fn request(fx: &Fixture, mode: Mode) -> GenerateRequest {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies,
+        provenance: Default::default(),
     };
     if facts::needed_in(&req) {
         req.facts = Some(comline_conformance::facts_for(&own, "packed@1"));
@@ -111,7 +112,7 @@ fn a_dependencys_protocol_is_off_the_package_connection_beside_the_packages_own(
     let chat = facts.protocols[0].number;
 
     // The connection carries only `Chat`, and so does the Hello.
-    let connection = connections::package_connection_among(&req.schemas, &req.dependencies)
+    let connection = connections::package_connection_among(&req.schemas, req.packages())
         .unwrap()
         .expect("the package's own protocol is on a connection");
     let served: Vec<_> = connection

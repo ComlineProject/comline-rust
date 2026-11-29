@@ -30,6 +30,7 @@ fn request(mode: Mode) -> GenerateRequest {
         encodings: comline_codegen::encodings::official_for("rust"),
         facts: None,
         dependencies: vec![],
+        provenance: Default::default(),
     };
     assert!(facts::needed_in(&req), "the fixture's protocol needs facts");
     req.facts = Some(comline_conformance::facts_for(&req.schemas, "packed@1"));

@@ -33,7 +33,7 @@ use comline_codegen::encodings::type_of;
 use comline_codegen::facts::{FRAMING_DATAGRAM3, HANDSHAKE_COMLINE2};
 use comline_codegen::modules::{NamespaceTree, TreeLayout};
 use comline_codegen::naming::{pascal, screaming_snake};
-use comline_codegen::protocol::EncodingMapping;
+use comline_codegen::protocol::{EncodingMapping, Packages};
 use comline_codegen::stdlib::{self, is_std_namespace};
 use comline_codegen::symbols::{error_names, Origin, SymbolTable};
 use comline_codegen::validation::{ValidateOnDecode, Validation, Value};
@@ -125,7 +125,7 @@ pub fn generate_rust(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
         collisions::check(
             namespace,
             units,
-            derived_names(units, &req.schemas, &req.dependencies, req.async_api, &req.encodings),
+            derived_names(units, &req.schemas, req.packages(), req.async_api, &req.encodings),
         )?;
     }
     // JSON-RPC protocols sharing a connection whose bare method names one
@@ -469,7 +469,7 @@ fn schema_source(
     // `Server`, a `Connection`, or both.
     let on_connection = |u: &FrozenUnit| match u {
         FrozenUnit::Protocol { parameters, .. } => {
-            Some(connections::on_connection_among(schemas, &req.dependencies, parameters))
+            Some(connections::on_connection_among(schemas, req.packages(), parameters))
         }
         _ => None,
     };
@@ -507,7 +507,7 @@ fn schema_source(
 
     // The names this module declares, which the names its code uses from
     // elsewhere can't be imported under (`names`).
-    let taken = declared_names(units, schemas, &req.dependencies, async_api, encodings);
+    let taken = declared_names(units, schemas, req.packages(), async_api, encodings);
     let use_line = |path: &str, names: &[&str]| use_line(path, names, &taken, false);
 
     let mut output = String::new();
@@ -776,7 +776,7 @@ fn use_line(path: &str, names: &[&str], taken: &HashSet<String>, wrap: bool) -> 
 fn declared_names(
     units: &[FrozenUnit],
     schemas: &[(String, Vec<FrozenUnit>)],
-    dependencies: &[String],
+    packages: Packages<'_>,
     async_api: bool,
     encodings: &Encodings,
 ) -> HashSet<String> {
@@ -794,7 +794,7 @@ fn declared_names(
         _ => None,
     });
     own.chain(
-        derived_names(units, schemas, dependencies, async_api, encodings)
+        derived_names(units, schemas, packages, async_api, encodings)
             .into_iter()
             .map(|derived| derived.name),
     )
@@ -1001,7 +1001,7 @@ fn data_enum(name: &str, variants: &[FrozenUnit]) -> String {
 fn derived_names(
     units: &[FrozenUnit],
     schemas: &[(String, Vec<FrozenUnit>)],
-    dependencies: &[String],
+    packages: Packages<'_>,
     async_api: bool,
     encodings: &Encodings,
 ) -> Vec<Derived> {
@@ -1021,7 +1021,7 @@ fn derived_names(
             continue;
         };
         any_protocol = true;
-        let connection = connections::on_connection_among(schemas, dependencies, parameters);
+        let connection = connections::on_connection_among(schemas, packages, parameters);
         any_connection |= connection;
         any_formatted |= !writes_json(parameters, encodings);
 
@@ -1124,7 +1124,7 @@ fn package_module(
     schemas: &[(String, Vec<FrozenUnit>)],
     format: &str,
 ) -> Option<PackageModule> {
-    let package = connections::package_connection_among(&req.schemas, &req.dependencies).ok()??;
+    let package = connections::package_connection_among(&req.schemas, req.packages()).ok()??;
     // Only what this crate emits: an external `std` provides nothing here.
     let emitted = |side: &[connections::Provided]| -> Vec<connections::Provided> {
         side.iter()
@@ -1873,7 +1873,7 @@ fn first_function(
 fn lockstep_lines(req: &GenerateRequest, schemas: &[(String, Vec<FrozenUnit>)]) -> Vec<String> {
     let mut lines = Vec::new();
     for (namespace, units) in schemas {
-        if connections::is_dependency(&req.dependencies, namespace) {
+        if connections::is_dependency(req.packages(), namespace) {
             continue;
         }
         for unit in units {
@@ -1883,7 +1883,7 @@ fn lockstep_lines(req: &GenerateRequest, schemas: &[(String, Vec<FrozenUnit>)]) 
             else {
                 continue;
             };
-            if connections::on_connection_among(&req.schemas, &req.dependencies, parameters) {
+            if connections::on_connection_among(&req.schemas, req.packages(), parameters) {
                 continue;
             }
             let path = display_path(namespace, name);
@@ -1912,7 +1912,7 @@ fn lockstep_lines(req: &GenerateRequest, schemas: &[(String, Vec<FrozenUnit>)]) 
 fn no_connection_docs(req: &GenerateRequest, schemas: &[(String, Vec<FrozenUnit>)]) -> String {
     let mut docs: Vec<String> = Vec::new();
     if let Err(disagreement) =
-        connections::package_connection_among(&req.schemas, &req.dependencies)
+        connections::package_connection_among(&req.schemas, req.packages())
     {
         docs.push(format!(
             "The package's protocols don't share one connection, so it has no `serve` or `connect` of its own: {}.",
@@ -2472,7 +2472,7 @@ fn protocol(
     let framing = framing_choice(parameters, encodings);
     // On a connection: handlers take the peer, the dispatcher is provided
     // on a `Connection`, and a sender calls through any `Peer`.
-    let connection = connections::on_connection_among(schemas, &req.dependencies, parameters);
+    let connection = connections::on_connection_among(schemas, req.packages(), parameters);
     // `async`: an async trait, an `AsyncDispatcher` provided on an
     // `AsyncConnection`, and an `AsyncSender` calling through any
     // `AsyncPeer`. Only a connection protocol has an async form.
