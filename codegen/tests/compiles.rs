@@ -14,6 +14,7 @@ use comline_codegen::validation::ValidateOnDecode;
 use comline_codegen::{GenerateRequest, Mode, PackageMeta, TargetLanguage};
 use comline_codegen_rust::generate_rust;
 use comline_core::schema::ir::frozen::types::{Literal, PrimitiveType, TypeRef};
+use comline_core::schema::ir::frozen::unit_items;
 use comline_core::schema::ir::frozen::unit::{ConfigValue, FrozenArgument, FrozenUnit, Guarantee};
 
 mod common;
@@ -36,7 +37,7 @@ fn type_of(written: &str) -> TypeRef {
 }
 
 fn field(name: &str, ty: &str) -> FrozenUnit {
-    FrozenUnit::Field {
+    FrozenUnit::Field(unit_items::Field {
         docstring: None,
         parameters: vec![],
         optional: false,
@@ -44,7 +45,7 @@ fn field(name: &str, ty: &str) -> FrozenUnit {
         ty: type_of(ty),
         default: None,
         span: (0, 0),
-    }
+    })
 }
 
 fn arg(name: &str, ty: TypeRef) -> FrozenArgument {
@@ -62,7 +63,7 @@ fn function(
     ret: Option<TypeRef>,
     throws: Vec<u16>,
 ) -> FrozenUnit {
-    FrozenUnit::Function {
+    FrozenUnit::Function(unit_items::Function {
         docstring: String::new(),
         parameters: vec![],
         name: name.into(),
@@ -70,7 +71,7 @@ fn function(
         _return: ret,
         throws,
         span: (0, 0),
-    }
+    })
 }
 
 /// A schema with a struct, an `error`, and a protocol exercising: a throwing
@@ -80,14 +81,14 @@ fn function(
 /// datagram path (with all this machinery) still gets built.
 fn chat_schema() -> Vec<FrozenUnit> {
     vec![
-        FrozenUnit::Struct {
+        FrozenUnit::Struct(unit_items::Struct {
             docstring: None,
             parameters: vec![],
             name: "Message".into(),
             fields: vec![field("body", "string"), field("seq", "u64")],
             span: (0, 0),
-        },
-        FrozenUnit::Error {
+        }),
+        FrozenUnit::Error(unit_items::Error {
             docstring: None,
             parameters: vec![],
             ordinal: 0,
@@ -98,8 +99,8 @@ fn chat_schema() -> Vec<FrozenUnit> {
             span: Some((0, 0)),
             message_span: None,
             uninterpolated: vec![],
-        },
-        FrozenUnit::Protocol {
+        }),
+        FrozenUnit::Protocol(unit_items::Protocol {
             docstring: "Chat".into(),
             parameters: vec![FrozenUnit::Property {
                 name: "framing".into(),
@@ -141,7 +142,7 @@ fn chat_schema() -> Vec<FrozenUnit> {
                 function("wipe", vec![], Some(TypeRef::Unit), vec![]),
                 function("poke", vec![], None, vec![]),
                 // @timeout_ms = 3000 → the client emits `call_with_timeout`
-                FrozenUnit::Function {
+                FrozenUnit::Function(unit_items::Function {
                     docstring: String::new(),
                     parameters: vec![FrozenUnit::Property {
                         name: "timeout_ms".into(),
@@ -152,10 +153,10 @@ fn chat_schema() -> Vec<FrozenUnit> {
                     _return: Some(TypeRef::Unit),
                     throws: vec![],
                     span: (0, 0),
-                },
+                }),
             ],
             span: (0, 0),
-        },
+        }),
     ]
 }
 
@@ -163,7 +164,7 @@ fn chat_schema() -> Vec<FrozenUnit> {
 /// `serve` helpers must compile against `comline_runtime::framing::JsonRpcFraming`
 /// and the `Client<T, W, JsonRpcFraming>` alias.
 fn rpc_schema() -> Vec<FrozenUnit> {
-    vec![FrozenUnit::Protocol {
+    vec![FrozenUnit::Protocol(unit_items::Protocol {
         docstring: "Rpc".into(),
         parameters: vec![FrozenUnit::Property {
             name: "framing".into(),
@@ -185,13 +186,13 @@ fn rpc_schema() -> Vec<FrozenUnit> {
             ),
         ],
         span: (0, 0),
-    }]
+    })]
 }
 
 /// A plain protocol with no `@framing` — it rides the `jsonrpc` package default
 /// the test sets, so the default-driven JSON-RPC output also gets compiled.
 fn rpc_default_schema() -> Vec<FrozenUnit> {
-    vec![FrozenUnit::Protocol {
+    vec![FrozenUnit::Protocol(unit_items::Protocol {
         docstring: "Clock".into(),
         parameters: vec![],
         name: "Clock".into(),
@@ -202,7 +203,7 @@ fn rpc_default_schema() -> Vec<FrozenUnit> {
             vec![],
         )],
         span: (0, 0),
-    }]
+    })]
 }
 
 /// `@handshake = "none"`, marked `@unverified` with the set core freezes,
@@ -229,7 +230,7 @@ fn legacy_schema(name: &str, framing: Option<&str>) -> Vec<FrozenUnit> {
             value: ConfigValue::Str(framing.into()),
         });
     }
-    vec![FrozenUnit::Protocol {
+    vec![FrozenUnit::Protocol(unit_items::Protocol {
         docstring: name.into(),
         parameters,
         name: name.into(),
@@ -240,7 +241,7 @@ fn legacy_schema(name: &str, framing: Option<&str>) -> Vec<FrozenUnit> {
             vec![],
         )],
         span: (0, 0),
-    }]
+    })]
 }
 
 #[test]
@@ -293,29 +294,25 @@ fn a_generated_crate_with_an_aliased_import_builds() {
     let schemas = vec![
         (
             "shared".to_string(),
-            vec![FrozenUnit::Struct {
+            vec![FrozenUnit::Struct(unit_items::Struct {
                 docstring: None,
                 parameters: vec![],
                 name: "Shared".to_string(),
                 fields: vec![field("value", "s32")],
                 span: (0, 0),
-            }],
+            })],
         ),
         (
             "consumer".to_string(),
             vec![
-                FrozenUnit::Import(
-                    "shared::Shared".to_string(),
-                    Some("Aliased".to_string()),
-                    (0, 0),
-                ),
-                FrozenUnit::Struct {
+                FrozenUnit::Import(unit_items::Import { path: "shared::Shared".to_string(), alias: Some("Aliased".to_string()), span: (0, 0) }),
+                FrozenUnit::Struct(unit_items::Struct {
                     docstring: None,
                     parameters: vec![],
                     name: "Holder".to_string(),
                     fields: vec![field("one", "Aliased")],
                     span: (0, 0),
-                },
+                }),
             ],
         ),
     ];
@@ -326,14 +323,14 @@ fn a_generated_crate_with_an_aliased_import_builds() {
 /// core expands `use std::http::Request;` into before the generator sees it.
 fn uses_std_http() -> Vec<FrozenUnit> {
     vec![
-        FrozenUnit::Import("std::http::Request".to_string(), None, (0, 0)),
-        FrozenUnit::Struct {
+        FrozenUnit::Import(unit_items::Import { path: "std::http::Request".to_string(), alias: None, span: (0, 0) }),
+        FrozenUnit::Struct(unit_items::Struct {
             docstring: None,
             parameters: vec![],
             name: "Call".to_string(),
             fields: vec![field("request", "Request")],
             span: (0, 0),
-        },
+        }),
     ]
 }
 
@@ -506,13 +503,13 @@ fn a_generated_crate_using_a_dependencys_protocol_builds() {
 /// spelling instead of Rust's `i`.
 #[test]
 fn a_generated_crate_with_constants_builds() {
-    let constant = |name: &str, ty: PrimitiveType, value: Literal| FrozenUnit::Constant {
+    let constant = |name: &str, ty: PrimitiveType, value: Literal| FrozenUnit::Constant(unit_items::Constant {
         docstring: None,
         name: name.to_string(),
         ty: TypeRef::Primitive(ty),
         value: Some(value),
         span: (0, 0),
-    };
+    });
     use Literal::{Bool, Integer};
     use PrimitiveType as P;
     let schemas = vec![(
@@ -549,7 +546,7 @@ fn a_generated_crate_with_floats_and_fixed_arrays_builds() {
     let schemas = vec![(
         "shapes".to_string(),
         vec![
-            FrozenUnit::Struct {
+            FrozenUnit::Struct(unit_items::Struct {
                 docstring: None,
                 parameters: vec![],
                 name: "Sample".to_string(),
@@ -561,14 +558,14 @@ fn a_generated_crate_with_floats_and_fixed_arrays_builds() {
                     field("rows", "u16[3][]"),
                 ],
                 span: (0, 0),
-            },
-            FrozenUnit::Constant {
+            }),
+            FrozenUnit::Constant(unit_items::Constant {
                 docstring: None,
                 name: "SCALE".to_string(),
                 ty: TypeRef::Primitive(PrimitiveType::F32),
                 value: Some(Literal::Integer(2)),
                 span: (0, 0),
-            },
+            }),
         ],
     )];
     build_generated_crate("fixed_arrays", &schemas, false);
@@ -1503,7 +1500,7 @@ fn keyword_names_build_and_keep_their_wire_names() {
 #[test]
 fn a_third_party_framing_and_format_build() {
     let mut protocol = rpc_schema();
-    if let FrozenUnit::Protocol { parameters, .. } = &mut protocol[0] {
+    if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut protocol[0] {
         *parameters = vec![FrozenUnit::Property {
             name: "framing".into(),
             value: ConfigValue::Str("com.acme.lines@1".into()),
@@ -1651,7 +1648,7 @@ fn a_third_party_handshake_runs() {
                 value: ConfigValue::Str(framing.into()),
             });
         }
-        FrozenUnit::Protocol {
+        FrozenUnit::Protocol(unit_items::Protocol {
             docstring: String::new(),
             parameters,
             name: name.into(),
@@ -1662,7 +1659,7 @@ fn a_third_party_handshake_runs() {
                 vec![],
             )],
             span: (0, 0),
-        }
+        })
     };
     let mut encodings = comline_codegen::encodings::official_for("rust");
     encodings.insert(
@@ -1739,7 +1736,7 @@ fn a_third_party_handshake_runs_on_an_async_connection() {
             ..Default::default()
         },
     );
-    let link = FrozenUnit::Protocol {
+    let link = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: String::new(),
         parameters: vec![FrozenUnit::Property {
             name: "handshake".into(),
@@ -1753,7 +1750,7 @@ fn a_third_party_handshake_runs_on_an_async_connection() {
             vec![],
         )],
         span: (0, 0),
-    };
+    });
     let req = GenerateRequest {
         mode: Mode::Lib,
         schemas: vec![("hello".to_string(), vec![link])],
@@ -2741,19 +2738,19 @@ fn protocols_named_like_the_package_modules_types_build() {
         // that shape by renaming each protocol in turn.
         let mut next = NAMES.iter();
         for unit in units.iter_mut() {
-            if let FrozenUnit::Protocol { name, .. } = unit {
+            if let FrozenUnit::Protocol(unit_items::Protocol { name, .. }) = unit {
                 *name = next.next().unwrap().to_string();
             }
         }
         // And one more protocol for each name left, as the first one.
         let first = units
             .iter()
-            .find(|u| matches!(u, FrozenUnit::Protocol { .. }))
+            .find(|u| matches!(u, FrozenUnit::Protocol(_)))
             .cloned()
             .unwrap();
         for extra in next {
             let mut unit = first.clone();
-            if let FrozenUnit::Protocol { name, .. } = &mut unit {
+            if let FrozenUnit::Protocol(unit_items::Protocol { name, .. }) = &mut unit {
                 *name = extra.to_string();
             }
             units.push(unit);

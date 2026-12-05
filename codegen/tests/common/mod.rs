@@ -5,6 +5,7 @@
 use comline_codegen::{connections, facts, GenerateRequest, Mode, PackageMeta, TargetLanguage};
 use comline_conformance::Fixture;
 use comline_core::schema::ir::frozen::unit::{ConfigValue, FrozenUnit};
+use comline_core::schema::ir::frozen::unit_items;
 
 /// The request for `fx` in `mode`, with the facts its protocols' wire numbers
 /// come from, and the package's dependencies.
@@ -50,7 +51,7 @@ pub fn request(fx: &Fixture, mode: Mode, async_api: bool) -> GenerateRequest {
 pub fn lockstep(mut fx: Fixture) -> Fixture {
     for (_, units) in &mut fx.schemas {
         for unit in units.iter_mut() {
-            if let FrozenUnit::Protocol { parameters, .. } = unit {
+            if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = unit {
                 parameters.push(FrozenUnit::Property {
                     name: "framing".into(),
                     value: ConfigValue::Str("datagram".into()),

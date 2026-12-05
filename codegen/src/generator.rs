@@ -16,6 +16,7 @@ use comline_core::schema::idl::annotations::{
     MethodNames, IMPLICIT_HANDSHAKE, FORMAT_JSON, FRAMING_JSONRPC, HANDSHAKE_NONE,
 };
 use comline_core::schema::ir::frozen::schema_ir_hash;
+use comline_core::schema::ir::frozen::unit_items;
 use comline_core::schema::ir::frozen::types::{Literal, PrimitiveType, TypeRef};
 use comline_core::schema::ir::frozen::unit::{FrozenArgument, FrozenUnit, Guarantee};
 use comline_core::schema::ir::unverified;
@@ -464,11 +465,11 @@ fn schema_source(
 ) -> Result<String> {
     let has_protocol = units
         .iter()
-        .any(|u| matches!(u, FrozenUnit::Protocol { .. }));
+        .any(|u| matches!(u, FrozenUnit::Protocol(_)));
     // Which runtime API this file's protocols use: the lockstep `Client` /
     // `Server`, a `Connection`, or both.
     let on_connection = |u: &FrozenUnit| match u {
-        FrozenUnit::Protocol { parameters, .. } => {
+        FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) => {
             Some(connections::on_connection_among(schemas, req.packages(), parameters))
         }
         _ => None,
@@ -498,10 +499,10 @@ fn schema_source(
     let needs_serde = units.iter().any(|u| {
         matches!(
             u,
-            FrozenUnit::Struct { .. }
-                | FrozenUnit::Error { .. }
-                | FrozenUnit::Enum { .. }
-                | FrozenUnit::Protocol { .. }
+            FrozenUnit::Struct(_)
+                | FrozenUnit::Error(_)
+                | FrozenUnit::Enum(_)
+                | FrozenUnit::Protocol(_)
         )
     });
 
@@ -595,7 +596,7 @@ fn schema_source(
     // another protocol has use for the package's format.
     let needs_format = units
         .iter()
-        .any(|u| matches!(u, FrozenUnit::Protocol { parameters, .. } if !writes_json(parameters, encodings)));
+        .any(|u| matches!(u, FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) if !writes_json(parameters, encodings)));
     if package.is_some() {
         // The package's module defines these once, and this file refers to
         // them: what it says for the connection and for the format is the
@@ -638,12 +639,12 @@ fn schema_source(
 
     for unit in units {
         match unit {
-            FrozenUnit::Struct {
+            FrozenUnit::Struct(unit_items::Struct {
                 name,
                 fields,
                 parameters,
                 ..
-            } => {
+            }) => {
                 let members = validate::field_members(model, namespace, name, fields)?;
                 let depth = comline_codegen::bounds::max_depth(parameters);
                 output.push_str(&data_struct(
@@ -656,15 +657,15 @@ fn schema_source(
                     &file_bounds,
                 )?);
             }
-            FrozenUnit::Enum { name, variants, .. } => {
+            FrozenUnit::Enum(unit_items::Enum { name, variants, .. }) => {
                 output.push_str(&data_enum(name, variants));
             }
-            FrozenUnit::Error {
+            FrozenUnit::Error(unit_items::Error {
                 name,
                 message,
                 fields,
                 ..
-            } => {
+            }) => {
                 let members = validate::field_members(model, namespace, name, fields)?;
                 output.push_str(&error_struct(
                     name,
@@ -676,16 +677,16 @@ fn schema_source(
                     &file_bounds,
                 )?);
             }
-            FrozenUnit::TypeAlias { name, target, .. } => {
+            FrozenUnit::TypeAlias(unit_items::TypeAlias { name, target, .. }) => {
                 output.push_str(&type_alias(name, target, &imports));
             }
-            FrozenUnit::Constant {
+            FrozenUnit::Constant(unit_items::Constant {
                 docstring,
                 name,
                 ty,
                 value,
                 ..
-            } => {
+            }) => {
                 output.push_str(&constant(
                     docstring.as_deref(),
                     name,
@@ -695,12 +696,12 @@ fn schema_source(
                     model,
                 ));
             }
-            FrozenUnit::Protocol {
+            FrozenUnit::Protocol(unit_items::Protocol {
                 name,
                 functions,
                 parameters,
                 ..
-            } => {
+            }) => {
                 output.push_str(&protocol(
                     name,
                     functions,
@@ -781,16 +782,16 @@ fn declared_names(
     encodings: &Encodings,
 ) -> HashSet<String> {
     let own = units.iter().filter_map(|unit| match unit {
-        FrozenUnit::Struct { name, .. }
-        | FrozenUnit::Enum { name, .. }
-        | FrozenUnit::TypeAlias { name, .. }
-        | FrozenUnit::Error {
+        FrozenUnit::Struct(unit_items::Struct { name, .. })
+        | FrozenUnit::Enum(unit_items::Enum { name, .. })
+        | FrozenUnit::TypeAlias(unit_items::TypeAlias { name, .. })
+        | FrozenUnit::Error(unit_items::Error {
             name,
             imported_from: None,
             ..
-        }
-        | FrozenUnit::Protocol { name, .. } => Some(ident(name)),
-        FrozenUnit::Constant { name, .. } => Some(name.clone()),
+        })
+        | FrozenUnit::Protocol(unit_items::Protocol { name, .. }) => Some(ident(name)),
+        FrozenUnit::Constant(unit_items::Constant { name, .. }) => Some(name.clone()),
         _ => None,
     });
     own.chain(
@@ -810,9 +811,9 @@ fn field_lines(
 ) -> Result<String> {
     let mut s = String::new();
     for field in fields {
-        if let FrozenUnit::Field {
+        if let FrozenUnit::Field(unit_items::Field {
             name, ty, optional, ..
-        } = field
+        }) = field
         {
             // serde's own derive covers arrays up to 32; past that the field
             // goes through `serde_big_array`. `refuse_unsupported` has already
@@ -955,7 +956,7 @@ fn error_struct(
     let field_names: Vec<String> = fields
         .iter()
         .filter_map(|f| match f {
-            FrozenUnit::Field { name, .. } => Some(name.clone()),
+            FrozenUnit::Field(unit_items::Field { name, .. }) => Some(name.clone()),
             _ => None,
         })
         .collect();
@@ -1011,12 +1012,12 @@ fn derived_names(
     let mut any_formatted = false;
 
     for unit in units {
-        let FrozenUnit::Protocol {
+        let FrozenUnit::Protocol(unit_items::Protocol {
             name: proto,
             functions,
             parameters,
             ..
-        } = unit
+        }) = unit
         else {
             continue;
         };
@@ -1052,12 +1053,12 @@ fn derived_names(
         ));
 
         for function in functions {
-            let FrozenUnit::Function {
+            let FrozenUnit::Function(unit_items::Function {
                 name,
                 arguments,
                 _return,
                 ..
-            } = function
+            }) = function
             else {
                 continue;
             };
@@ -1855,12 +1856,12 @@ fn first_function(
         .filter(|(ns, _)| ns == namespace)
         .flat_map(|(_, units)| units)
         .find_map(|unit| match unit {
-            FrozenUnit::Protocol {
+            FrozenUnit::Protocol(unit_items::Protocol {
                 name: proto,
                 functions,
                 ..
-            } if proto == name => functions.iter().find_map(|f| match f {
-                FrozenUnit::Function { name, .. } => Some(ident(name)),
+            }) if proto == name => functions.iter().find_map(|f| match f {
+                FrozenUnit::Function(unit_items::Function { name, .. }) => Some(ident(name)),
                 _ => None,
             }),
             _ => None,
@@ -1877,9 +1878,9 @@ fn lockstep_lines(req: &GenerateRequest, schemas: &[(String, Vec<FrozenUnit>)]) 
             continue;
         }
         for unit in units {
-            let FrozenUnit::Protocol {
+            let FrozenUnit::Protocol(unit_items::Protocol {
                 name, parameters, ..
-            } = unit
+            }) = unit
             else {
                 continue;
             };
@@ -1927,7 +1928,7 @@ fn no_connection_docs(req: &GenerateRequest, schemas: &[(String, Vec<FrozenUnit>
     let lockstep = lockstep_lines(req, schemas);
     let any_protocol = schemas
         .iter()
-        .any(|(_, units)| units.iter().any(|u| matches!(u, FrozenUnit::Protocol { .. })));
+        .any(|(_, units)| units.iter().any(|u| matches!(u, FrozenUnit::Protocol(_))));
     if !lockstep.is_empty() {
         if !docs.is_empty() {
             docs.push(String::new());
@@ -2536,10 +2537,10 @@ fn protocol(
     // function's wire number, and its name for the message when it can't be.
     let checks: Vec<Option<(u16, String)>> = functions
         .iter()
-        .filter(|f| matches!(f, FrozenUnit::Function { .. }))
+        .filter(|f| matches!(f, FrozenUnit::Function(_)))
         .enumerate()
         .map(|(i, f)| {
-            let FrozenUnit::Function { name, .. } = f else {
+            let FrozenUnit::Function(unit_items::Function { name, .. }) = f else {
                 unreachable!()
             };
             addressing
@@ -2567,14 +2568,14 @@ fn protocol(
     let mut fns: Vec<FnInfo> = functions
         .iter()
         .filter_map(|f| match f {
-            FrozenUnit::Function {
+            FrozenUnit::Function(unit_items::Function {
                 name,
                 parameters,
                 arguments,
                 _return,
                 throws,
                 ..
-            } => Some(
+            }) => Some(
                 fn_info(
                     proto,
                     name,
@@ -2602,9 +2603,9 @@ fn protocol(
     let param_members: Vec<Vec<Member>> = functions
         .iter()
         .filter_map(|f| match f {
-            FrozenUnit::Function {
+            FrozenUnit::Function(unit_items::Function {
                 name, arguments, ..
-            } => Some(validate::argument_members(
+            }) => Some(validate::argument_members(
                 model,
                 namespace,
                 &format!("{proto}.{name}"),
@@ -3612,7 +3613,7 @@ fn import_paths(
 
     let mut map = HashMap::new();
     for unit in units {
-        let FrozenUnit::Import(path, alias, _) = unit else {
+        let FrozenUnit::Import(unit_items::Import { path, alias, .. }) = unit else {
             continue;
         };
         if path.ends_with("::*") {
@@ -3727,8 +3728,8 @@ fn is_big_array(ty: &TypeRef) -> bool {
 /// Whether any struct or error field here needs `serde_big_array`.
 fn uses_big_array(units: &[FrozenUnit]) -> bool {
     units.iter().any(|unit| match unit {
-        FrozenUnit::Struct { fields, .. } | FrozenUnit::Error { fields, .. } => fields.iter().any(
-            |f| matches!(f, FrozenUnit::Field { ty, optional: false, .. } if is_big_array(ty)),
+        FrozenUnit::Struct(unit_items::Struct { fields, .. }) | FrozenUnit::Error(unit_items::Error { fields, .. }) => fields.iter().any(
+            |f| matches!(f, FrozenUnit::Field(unit_items::Field { ty, optional: false, .. }) if is_big_array(ty)),
         ),
         _ => false,
     })
@@ -3743,7 +3744,7 @@ mod tests {
     use super::*;
 
     fn import(path: &str, alias: Option<&str>) -> FrozenUnit {
-        FrozenUnit::Import(path.to_string(), alias.map(str::to_string), (0, 0))
+        FrozenUnit::Import(unit_items::Import { path: path.to_string(), alias: alias.map(str::to_string), span: (0, 0) })
     }
 
     /// The schema list is empty on purpose: it does not restrict what Rust
