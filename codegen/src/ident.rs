@@ -28,7 +28,7 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// The keywords a raw identifier can't spell.
-const NOT_RAW: &[&str] = &["self", "Self", "super", "crate"];
+pub(crate) const NOT_RAW: &[&str] = &["self", "Self", "super", "crate"];
 
 /// `name` as a Rust identifier.
 pub fn ident(name: &str) -> String {

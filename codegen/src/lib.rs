@@ -9,19 +9,28 @@
 //!   `rust_c_ffi/`, `rust_abi_stable/`, `lib_gen_rust/`, `lib_gen_rust_c_ffi/`.
 //! See `design/generation.md`.
 
+// Relative modules
 mod bounds;
 mod generator;
 mod ident;
 mod message;
 mod names;
 mod validate;
+mod genco;
+mod deps_pin;
 
+// Re-exports
+pub use {
+    generator::generate_rust,
+    deps_pin::STD_REV
+};
+
+// External modules
 use comline_codegen::docs::{DocsTable, Topic};
 use comline_codegen::features::{Feature, Support, SupportTable};
 use comline_codegen::versions::Versions;
 use comline_codegen::Generator;
 
-pub use generator::{generate_rust, STD_REV};
 
 /// The oldest toolchain this generator generates for, its floor - what a
 /// congregation names as `rust#1.85.0`. Any later version reaches it too.

@@ -88,7 +88,6 @@ See `ComlineProject/docs` → Design:
 - *Generation* — what codegen / libgen / runtime each mean
 - *The `core` ↔ target contract* — the boundary this repo builds against
 
-
 ## License
 
 **GNU General Public License v3.0 only** ([LICENSE](LICENSE) or
