@@ -16,6 +16,7 @@ use comline_core::schema::ir::frozen::types::{
     CompareOp, Comparison, Condition, LogicalOp, Operand, PrimitiveType, TypeRef,
 };
 use comline_core::schema::ir::frozen::unit::{FrozenArgument, FrozenUnit};
+use comline_core::schema::ir::frozen::unit_items;
 use eyre::{eyre, Result};
 
 use crate::message;
@@ -39,13 +40,13 @@ pub fn field_members<'a>(
     fields
         .iter()
         .filter_map(|field| match field {
-            FrozenUnit::Field {
+            FrozenUnit::Field(unit_items::Field {
                 name,
                 ty,
                 optional,
                 parameters,
                 ..
-            } => Some((name, ty, optional, parameters)),
+            }) => Some((name, ty, optional, parameters)),
             _ => None,
         })
         .map(|(name, ty, optional, parameters)| {
@@ -225,7 +226,7 @@ fn plan(out: &mut Lines, indent: usize, plan: &Plan) -> Result<()> {
             .join(", ");
         out.line(indent, &format!("// {}({args})", check.validator));
         for assert in check.asserts {
-            let FrozenUnit::Assert { expr, message, .. } = assert else {
+            let FrozenUnit::Assert(unit_items::Assert { expr, message, .. }) = assert else {
                 continue;
             };
             out.line(indent, "if first && !out.is_empty() {");

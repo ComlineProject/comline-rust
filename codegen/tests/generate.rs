@@ -1,6 +1,7 @@
 use comline_codegen::{GenerateRequest, Mode, PackageMeta, TargetLanguage};
 use comline_codegen_rust::generate_rust;
 use comline_core::schema::ir::frozen::types::{Literal, PrimitiveType, TypeRef};
+use comline_core::schema::ir::frozen::unit_items;
 use comline_core::schema::ir::frozen::unit::{ConfigValue, FrozenArgument, FrozenUnit};
 
 fn code_req(schemas: &[(String, Vec<FrozenUnit>)]) -> GenerateRequest {
@@ -53,7 +54,7 @@ fn lib_req(schemas: &[(String, Vec<FrozenUnit>)]) -> GenerateRequest {
 /// the lockstep `Client` / `Server`, now that a connection is the default.
 fn lockstep(mut units: Vec<FrozenUnit>) -> Vec<FrozenUnit> {
     for unit in &mut units {
-        if let FrozenUnit::Protocol { parameters, .. } = unit {
+        if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = unit {
             if !parameters
                 .iter()
                 .any(|p| matches!(p, FrozenUnit::Property { name, .. } if name == "framing"))
@@ -69,12 +70,12 @@ fn lockstep(mut units: Vec<FrozenUnit>) -> Vec<FrozenUnit> {
 }
 
 fn user_struct() -> FrozenUnit {
-    FrozenUnit::Struct {
+    FrozenUnit::Struct(unit_items::Struct {
         docstring: None,
         parameters: vec![],
         name: "User".to_string(),
         fields: vec![
-            FrozenUnit::Field {
+            FrozenUnit::Field(unit_items::Field {
                 docstring: None,
                 parameters: vec![],
                 optional: false,
@@ -82,8 +83,8 @@ fn user_struct() -> FrozenUnit {
                 ty: TypeRef::Primitive(PrimitiveType::S32),
                 default: None,
                 span: (0, 0),
-            },
-            FrozenUnit::Field {
+            }),
+            FrozenUnit::Field(unit_items::Field {
                 docstring: None,
                 parameters: vec![],
                 optional: false,
@@ -91,8 +92,8 @@ fn user_struct() -> FrozenUnit {
                 ty: TypeRef::Primitive(PrimitiveType::String),
                 default: None,
                 span: (0, 0),
-            },
-            FrozenUnit::Field {
+            }),
+            FrozenUnit::Field(unit_items::Field {
                 docstring: None,
                 parameters: vec![],
                 optional: false,
@@ -104,10 +105,10 @@ fn user_struct() -> FrozenUnit {
                 },
                 default: None,
                 span: (0, 0),
-            },
+            }),
         ],
         span: (0, 0),
-    }
+    })
 }
 
 #[test]
@@ -127,7 +128,7 @@ fn code_mode_one_file_per_schema() {
 
 #[test]
 fn code_mode_generates_enum_and_protocol() {
-    let enum_unit = FrozenUnit::Enum {
+    let enum_unit = FrozenUnit::Enum(unit_items::Enum {
         docstring: None,
         name: "Status".to_string(),
         variants: vec![
@@ -135,12 +136,12 @@ fn code_mode_generates_enum_and_protocol() {
             FrozenUnit::EnumVariant("Inactive".to_string(), (0, 0)),
         ],
         span: (0, 0),
-    };
-    let proto = FrozenUnit::Protocol {
+    });
+    let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: "A user service".to_string(),
         name: "UserService".to_string(),
         parameters: vec![],
-        functions: vec![FrozenUnit::Function {
+        functions: vec![FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
             name: "get_user".to_string(),
             parameters: vec![],
@@ -153,9 +154,9 @@ fn code_mode_generates_enum_and_protocol() {
             _return: Some(TypeRef::Named("User".to_string())),
             throws: vec![],
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    };
+    });
 
     let schemas = vec![("account".to_string(), lockstep(vec![enum_unit, proto]))];
     let src = generate_rust(&code_req(&schemas))
@@ -198,18 +199,18 @@ fn code_mode_generates_enum_and_protocol() {
 
 #[test]
 fn code_mode_emits_a_type_alias_and_fields_reference_it_by_name() {
-    let alias = FrozenUnit::TypeAlias {
+    let alias = FrozenUnit::TypeAlias(unit_items::TypeAlias {
         docstring: None,
         parameters: vec![],
         name: "UserId".to_string(),
         target: TypeRef::Primitive(PrimitiveType::U64),
         span: (0, 0),
-    };
-    let user = FrozenUnit::Struct {
+    });
+    let user = FrozenUnit::Struct(unit_items::Struct {
         docstring: None,
         parameters: vec![],
         name: "Greeting".to_string(),
-        fields: vec![FrozenUnit::Field {
+        fields: vec![FrozenUnit::Field(unit_items::Field {
             docstring: None,
             parameters: vec![],
             optional: false,
@@ -217,9 +218,9 @@ fn code_mode_emits_a_type_alias_and_fields_reference_it_by_name() {
             ty: TypeRef::Named("UserId".to_string()),
             default: None,
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    };
+    });
 
     let schemas = vec![("account".to_string(), vec![alias, user])];
     let src = generate_rust(&code_req(&schemas))
@@ -245,14 +246,14 @@ fn a_schema_without_a_protocol_has_no_ir_hash() {
 #[test]
 fn protocol_errors_map_to_ordinals_and_a_union() {
     // error Rejected { why: str }  (ordinal 0)
-    let rejected = FrozenUnit::Error {
+    let rejected = FrozenUnit::Error(unit_items::Error {
         docstring: None,
         parameters: vec![],
         ordinal: 0,
         imported_from: None,
         name: "Rejected".to_string(),
         message: "no".to_string(),
-        fields: vec![FrozenUnit::Field {
+        fields: vec![FrozenUnit::Field(unit_items::Field {
             docstring: None,
             parameters: vec![],
             optional: false,
@@ -260,18 +261,18 @@ fn protocol_errors_map_to_ordinals_and_a_union() {
             ty: TypeRef::Primitive(PrimitiveType::String),
             default: None,
             span: (0, 0),
-        }],
+        })],
         span: Some((0, 0)),
         message_span: None,
         uninterpolated: vec![],
-    };
-    let proto = FrozenUnit::Protocol {
+    });
+    let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: "Chat".to_string(),
         parameters: vec![],
         name: "Chat".to_string(),
         functions: vec![
             // request/response with an empty ack (`-> ()`), and a `!`
-            FrozenUnit::Function {
+            FrozenUnit::Function(unit_items::Function {
                 docstring: String::new(),
                 name: "send".to_string(),
                 parameters: vec![],
@@ -284,8 +285,8 @@ fn protocol_errors_map_to_ordinals_and_a_union() {
                 _return: Some(TypeRef::Unit),
                 throws: vec![0],
                 span: (0, 0),
-            },
-            FrozenUnit::Function {
+            }),
+            FrozenUnit::Function(unit_items::Function {
                 docstring: String::new(),
                 name: "ping".to_string(),
                 parameters: vec![],
@@ -293,9 +294,9 @@ fn protocol_errors_map_to_ordinals_and_a_union() {
                 _return: Some(TypeRef::Unit),
                 throws: vec![],
                 span: (0, 0),
-            },
+            }),
             // one-way: no `->` at all
-            FrozenUnit::Function {
+            FrozenUnit::Function(unit_items::Function {
                 docstring: String::new(),
                 name: "poke".to_string(),
                 parameters: vec![],
@@ -308,10 +309,10 @@ fn protocol_errors_map_to_ordinals_and_a_union() {
                 _return: None,
                 throws: vec![], // a `!` on a one-way fn is dropped
                 span: (0, 0),
-            },
+            }),
         ],
         span: (0, 0),
-    };
+    });
 
     let schemas = vec![("chat".to_string(), lockstep(vec![rejected, proto]))];
     let src = generate_rust(&code_req(&schemas))
@@ -372,13 +373,13 @@ fn protocol_errors_map_to_ordinals_and_a_union() {
 
 #[test]
 fn timeout_ms_annotation_emits_call_with_timeout() {
-    let proto = FrozenUnit::Protocol {
+    let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: "Api".to_string(),
         parameters: vec![],
         name: "Api".to_string(),
         functions: vec![
             // @timeout_ms = 2500
-            FrozenUnit::Function {
+            FrozenUnit::Function(unit_items::Function {
                 docstring: String::new(),
                 name: "slow".to_string(),
                 parameters: vec![FrozenUnit::Property {
@@ -389,9 +390,9 @@ fn timeout_ms_annotation_emits_call_with_timeout() {
                 _return: Some(TypeRef::Primitive(PrimitiveType::U32)),
                 throws: vec![],
                 span: (0, 0),
-            },
+            }),
             // no annotation
-            FrozenUnit::Function {
+            FrozenUnit::Function(unit_items::Function {
                 docstring: String::new(),
                 name: "fast".to_string(),
                 parameters: vec![],
@@ -399,10 +400,10 @@ fn timeout_ms_annotation_emits_call_with_timeout() {
                 _return: Some(TypeRef::Primitive(PrimitiveType::U32)),
                 throws: vec![],
                 span: (0, 0),
-            },
+            }),
         ],
         span: (0, 0),
-    };
+    });
     let schemas = vec![("api".to_string(), lockstep(vec![proto]))];
     let src = generate_rust(&code_req(&schemas))
         .unwrap()
@@ -418,14 +419,14 @@ fn timeout_ms_annotation_emits_call_with_timeout() {
 #[test]
 fn framing_annotation_selects_jsonrpc_for_the_connect_and_serve_helpers() {
     // @framing = "jsonrpc" protocol Rpc { function now() -> u32; }
-    let proto = FrozenUnit::Protocol {
+    let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: "Rpc".to_string(),
         parameters: vec![FrozenUnit::Property {
             name: "framing".to_string(),
             value: ConfigValue::Str("jsonrpc".into()),
         }],
         name: "Rpc".to_string(),
-        functions: vec![FrozenUnit::Function {
+        functions: vec![FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
             name: "now".to_string(),
             parameters: vec![],
@@ -433,9 +434,9 @@ fn framing_annotation_selects_jsonrpc_for_the_connect_and_serve_helpers() {
             _return: Some(TypeRef::Primitive(PrimitiveType::U32)),
             throws: vec![],
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    };
+    });
     let schemas = vec![("rpc".to_string(), vec![proto])];
     let src = generate_rust(&code_req(&schemas))
         .unwrap()
@@ -461,11 +462,11 @@ fn framing_annotation_selects_jsonrpc_for_the_connect_and_serve_helpers() {
 /// A protocol with no `@framing` of its own, plus a plain (annotated) one for
 /// contrast.
 fn one_plain_protocol(name: &str) -> Vec<FrozenUnit> {
-    vec![FrozenUnit::Protocol {
+    vec![FrozenUnit::Protocol(unit_items::Protocol {
         docstring: name.to_string(),
         parameters: vec![],
         name: name.to_string(),
-        functions: vec![FrozenUnit::Function {
+        functions: vec![FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
             name: "now".to_string(),
             parameters: vec![],
@@ -473,9 +474,9 @@ fn one_plain_protocol(name: &str) -> Vec<FrozenUnit> {
             _return: Some(TypeRef::Primitive(PrimitiveType::U32)),
             throws: vec![],
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    }]
+    })]
 }
 
 #[test]
@@ -496,7 +497,7 @@ fn an_unknown_wire_format_is_an_error() {
 /// A protocol over `framing`, a namespaced one nothing in this crate knows.
 fn acme_protocol(framing: &str) -> Vec<FrozenUnit> {
     let mut units = one_plain_protocol("Lines");
-    if let FrozenUnit::Protocol { parameters, .. } = &mut units[0] {
+    if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut units[0] {
         parameters.push(FrozenUnit::Property {
             name: "framing".into(),
             value: ConfigValue::Str(framing.into()),
@@ -551,7 +552,7 @@ fn a_third_party_framing_writing_json_encodes_with_json() {
 #[test]
 fn a_third_party_framing_naming_its_calls_takes_method_names() {
     let mut units = one_plain_protocol("Lines");
-    if let FrozenUnit::Protocol { parameters, .. } = &mut units[0] {
+    if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut units[0] {
         parameters.push(FrozenUnit::Property {
             name: "provider".into(),
             value: ConfigValue::Name("Client".into()),
@@ -633,7 +634,7 @@ fn a_third_party_framing_and_format_use_their_mapped_types() {
 /// A connection protocol that runs `handshake`, a namespaced one.
 fn hello_protocol(handshake: &str) -> Vec<FrozenUnit> {
     let mut units = one_plain_protocol("Link");
-    if let FrozenUnit::Protocol { parameters, .. } = &mut units[0] {
+    if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut units[0] {
         parameters.push(FrozenUnit::Property {
             name: "handshake".into(),
             value: ConfigValue::Str(handshake.into()),
@@ -707,7 +708,7 @@ fn official_mappings_add_no_dependency_of_their_own() {
 #[test]
 fn datagram1_keeps_the_lockstep_client_and_server() {
     let mut units = one_plain_protocol("Rpc");
-    if let FrozenUnit::Protocol { parameters, .. } = &mut units[0] {
+    if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut units[0] {
         parameters.push(FrozenUnit::Property {
             name: "framing".to_string(),
             value: ConfigValue::Str("datagram".into()),
@@ -754,11 +755,11 @@ fn datagram1_keeps_the_lockstep_client_and_server() {
 
 #[test]
 fn an_all_one_way_protocol_leaves_the_dispatch_reply_param_unbound() {
-    let proto = FrozenUnit::Protocol {
+    let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: "Bus".to_string(),
         parameters: vec![],
         name: "Bus".to_string(),
-        functions: vec![FrozenUnit::Function {
+        functions: vec![FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
             name: "emit".to_string(),
             parameters: vec![],
@@ -771,9 +772,9 @@ fn an_all_one_way_protocol_leaves_the_dispatch_reply_param_unbound() {
             _return: None,
             throws: vec![],
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    };
+    });
     let schemas = vec![("bus".to_string(), lockstep(vec![proto]))];
     let src = generate_rust(&code_req(&schemas))
         .unwrap()
@@ -960,12 +961,12 @@ fn lib_mode_records_the_declared_toolchain() {
 /// `FrozenUnit::Import` before it ever reaches the generator.
 fn cross_namespace_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
     let main_schema = vec![
-        FrozenUnit::Import("shared::Shared".to_string(), None, (0, 0)),
-        FrozenUnit::Struct {
+        FrozenUnit::Import(unit_items::Import { path: "shared::Shared".to_string(), alias: None, span: (0, 0) }),
+        FrozenUnit::Struct(unit_items::Struct {
             docstring: None,
             parameters: vec![],
             name: "Outer".to_string(),
-            fields: vec![FrozenUnit::Field {
+            fields: vec![FrozenUnit::Field(unit_items::Field {
                 docstring: None,
                 parameters: vec![],
                 optional: false,
@@ -973,15 +974,15 @@ fn cross_namespace_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
                 ty: TypeRef::Named("Shared".to_string()),
                 default: None,
                 span: (0, 0),
-            }],
+            })],
             span: (0, 0),
-        },
+        }),
     ];
-    let shared_schema = vec![FrozenUnit::Struct {
+    let shared_schema = vec![FrozenUnit::Struct(unit_items::Struct {
         docstring: None,
         parameters: vec![],
         name: "Shared".to_string(),
-        fields: vec![FrozenUnit::Field {
+        fields: vec![FrozenUnit::Field(unit_items::Field {
             docstring: None,
             parameters: vec![],
             optional: false,
@@ -989,9 +990,9 @@ fn cross_namespace_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
             ty: TypeRef::Primitive(PrimitiveType::U32),
             default: None,
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    }];
+    })];
     vec![
         ("main".to_string(), main_schema),
         ("shared".to_string(), shared_schema),
@@ -1050,12 +1051,12 @@ fn a_same_schema_local_reference_stays_bare() {
 /// schemas with when merging them into a consumer's schema list.
 fn std_reference_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
     let main_schema = vec![
-        FrozenUnit::Import("std::http::Request".to_string(), None, (0, 0)),
-        FrozenUnit::Struct {
+        FrozenUnit::Import(unit_items::Import { path: "std::http::Request".to_string(), alias: None, span: (0, 0) }),
+        FrozenUnit::Struct(unit_items::Struct {
             docstring: None,
             parameters: vec![],
             name: "Outer".to_string(),
-            fields: vec![FrozenUnit::Field {
+            fields: vec![FrozenUnit::Field(unit_items::Field {
                 docstring: None,
                 parameters: vec![],
                 optional: false,
@@ -1063,15 +1064,15 @@ fn std_reference_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
                 ty: TypeRef::Named("Request".to_string()),
                 default: None,
                 span: (0, 0),
-            }],
+            })],
             span: (0, 0),
-        },
+        }),
     ];
-    let std_http_schema = vec![FrozenUnit::Struct {
+    let std_http_schema = vec![FrozenUnit::Struct(unit_items::Struct {
         docstring: None,
         parameters: vec![],
         name: "Request".to_string(),
-        fields: vec![FrozenUnit::Field {
+        fields: vec![FrozenUnit::Field(unit_items::Field {
             docstring: None,
             parameters: vec![],
             optional: false,
@@ -1079,9 +1080,9 @@ fn std_reference_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
             ty: TypeRef::Primitive(PrimitiveType::String),
             default: None,
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    }];
+    })];
     vec![
         ("main".to_string(), main_schema),
         ("std/http".to_string(), std_http_schema),
@@ -1187,34 +1188,34 @@ fn constants_are_emitted_with_the_type_they_declared() {
     let schemas = vec![(
         "limits".to_string(),
         vec![
-            FrozenUnit::Constant {
+            FrozenUnit::Constant(unit_items::Constant {
                 docstring: Some("How many times a client retries.".to_string()),
                 name: "MAX_RETRIES".to_string(),
                 ty: TypeRef::Primitive(PrimitiveType::U8),
                 value: Some(Literal::Integer(5)),
                 span: (0, 0),
-            },
-            FrozenUnit::Constant {
+            }),
+            FrozenUnit::Constant(unit_items::Constant {
                 docstring: None,
                 name: "SERVICE_NAME".to_string(),
                 ty: TypeRef::Primitive(PrimitiveType::String),
                 value: Some(Literal::String("store".to_string())),
                 span: (0, 0),
-            },
-            FrozenUnit::Constant {
+            }),
+            FrozenUnit::Constant(unit_items::Constant {
                 docstring: None,
                 name: "DEBUG".to_string(),
                 ty: TypeRef::Primitive(PrimitiveType::Bool),
                 value: Some(Literal::Bool(true)),
                 span: (0, 0),
-            },
-            FrozenUnit::Constant {
+            }),
+            FrozenUnit::Constant(unit_items::Constant {
                 docstring: None,
                 name: "OFFSET".to_string(),
                 ty: TypeRef::Primitive(PrimitiveType::S16),
                 value: Some(Literal::Integer(-3)),
                 span: (0, 0),
-            },
+            }),
         ],
     )];
     let files = generate_rust(&code_req(&schemas)).unwrap();
@@ -1242,13 +1243,13 @@ fn constants_are_emitted_with_the_type_they_declared() {
 /// (core#168); it's emitted with the value that comes to, not dropped.
 #[test]
 fn a_constant_naming_another_is_emitted_with_its_value() {
-    let constant = |name: &str, ty: PrimitiveType, value: Literal| FrozenUnit::Constant {
+    let constant = |name: &str, ty: PrimitiveType, value: Literal| FrozenUnit::Constant(unit_items::Constant {
         docstring: None,
         name: name.to_string(),
         ty: TypeRef::Primitive(ty),
         value: Some(value),
         span: (0, 0),
-    };
+    });
     let reference = |r: &str| Literal::Reference(r.to_string());
     let schemas = vec![
         (
@@ -1258,7 +1259,7 @@ fn a_constant_naming_another_is_emitted_with_its_value() {
         (
             "limits".to_string(),
             vec![
-                FrozenUnit::Import("base::BASE".to_string(), None, (0, 0)),
+                FrozenUnit::Import(unit_items::Import { path: "base::BASE".to_string(), alias: None, span: (0, 0) }),
                 constant("A", PrimitiveType::U32, reference("BASE")),
                 constant("B", PrimitiveType::U8, reference("A")),
                 constant("RATIO", PrimitiveType::F64, reference("A")),
@@ -1297,13 +1298,13 @@ fn a_constant_naming_another_is_emitted_with_its_value() {
 fn a_file_with_nothing_to_derive_imports_no_serde() {
     let schemas = vec![(
         "limits".to_string(),
-        vec![FrozenUnit::Constant {
+        vec![FrozenUnit::Constant(unit_items::Constant {
             docstring: None,
             name: "MAX".to_string(),
             ty: TypeRef::Primitive(PrimitiveType::U8),
             value: Some(Literal::Integer(1)),
             span: (0, 0),
-        }],
+        })],
     )];
     let out = generate_rust(&code_req(&schemas)).unwrap()[0]
         .contents
@@ -1330,7 +1331,7 @@ fn a_file_with_a_struct_still_imports_serde() {
 /// grammar could only ever produce one.
 #[test]
 fn a_function_with_several_throws_gets_a_variant_for_each() {
-    let error = |ordinal: u16, name: &str| FrozenUnit::Error {
+    let error = |ordinal: u16, name: &str| FrozenUnit::Error(unit_items::Error {
         docstring: None,
         parameters: vec![],
         ordinal,
@@ -1341,12 +1342,12 @@ fn a_function_with_several_throws_gets_a_variant_for_each() {
         span: None,
         message_span: None,
         uninterpolated: vec![],
-    };
-    let proto = FrozenUnit::Protocol {
+    });
+    let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: String::new(),
         parameters: vec![],
         name: "Vault".to_string(),
-        functions: vec![FrozenUnit::Function {
+        functions: vec![FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
             name: "open".to_string(),
             parameters: vec![],
@@ -1355,9 +1356,9 @@ fn a_function_with_several_throws_gets_a_variant_for_each() {
             // The `!` clause's own order, which need not be ordinal order.
             throws: vec![1, 0],
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    };
+    });
     let schemas = vec![(
         "vault".to_string(),
         vec![error(0, "NotFound"), error(1, "Denied"), proto],
@@ -1399,7 +1400,7 @@ fn a_function_with_several_throws_gets_a_variant_for_each() {
 /// generated code they never wrote.
 #[test]
 fn a_derived_name_that_collides_with_a_declaration_is_refused() {
-    let error = FrozenUnit::Error {
+    let error = FrozenUnit::Error(unit_items::Error {
         docstring: None,
         parameters: vec![],
         ordinal: 0,
@@ -1410,14 +1411,14 @@ fn a_derived_name_that_collides_with_a_declaration_is_refused() {
         span: None,
         message_span: None,
         uninterpolated: vec![],
-    };
-    let proto = FrozenUnit::Protocol {
+    });
+    let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: String::new(),
         parameters: vec![],
         name: "Gateway".to_string(),
         functions: vec![],
         span: (0, 0),
-    };
+    });
     let schemas = vec![("gateway".to_string(), vec![error, proto])];
     let err = generate_rust(&code_req(&schemas)).expect_err("the name is taken");
     let message = err.to_string();
@@ -1434,18 +1435,18 @@ fn a_derived_name_that_collides_with_a_declaration_is_refused() {
 /// The per-function error type has the same hazard, one name deeper.
 #[test]
 fn a_derived_per_function_name_collides_too() {
-    let declared = FrozenUnit::Struct {
+    let declared = FrozenUnit::Struct(unit_items::Struct {
         docstring: None,
         parameters: vec![],
         name: "ChatSendError".to_string(),
         fields: vec![],
         span: (0, 0),
-    };
-    let proto = FrozenUnit::Protocol {
+    });
+    let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: String::new(),
         parameters: vec![],
         name: "Chat".to_string(),
-        functions: vec![FrozenUnit::Function {
+        functions: vec![FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
             name: "send".to_string(),
             parameters: vec![],
@@ -1453,9 +1454,9 @@ fn a_derived_per_function_name_collides_too() {
             _return: Some(TypeRef::Unit),
             throws: vec![],
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    };
+    });
     let schemas = vec![("chat".to_string(), vec![declared, proto])];
     let err = generate_rust(&code_req(&schemas)).expect_err("the name is taken");
     assert!(
@@ -1469,11 +1470,11 @@ fn a_derived_per_function_name_collides_too() {
 /// a `ChatSend` protocol both want `ChatSendError`.
 #[test]
 fn two_protocols_deriving_the_same_name_are_refused() {
-    let chat = FrozenUnit::Protocol {
+    let chat = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: String::new(),
         parameters: vec![],
         name: "Chat".to_string(),
-        functions: vec![FrozenUnit::Function {
+        functions: vec![FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
             name: "send".to_string(),
             parameters: vec![],
@@ -1481,16 +1482,16 @@ fn two_protocols_deriving_the_same_name_are_refused() {
             _return: Some(TypeRef::Unit),
             throws: vec![],
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    };
-    let chat_send = FrozenUnit::Protocol {
+    });
+    let chat_send = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: String::new(),
         parameters: vec![],
         name: "ChatSend".to_string(),
         functions: vec![],
         span: (0, 0),
-    };
+    });
     let schemas = vec![("chat".to_string(), vec![chat, chat_send])];
     let err = generate_rust(&code_req(&schemas)).expect_err("both want ChatSendError");
     assert!(err.to_string().contains("twice"), "{err}");
@@ -1500,18 +1501,18 @@ fn two_protocols_deriving_the_same_name_are_refused() {
 /// declaration may legitimately take the error name it would have used.
 #[test]
 fn a_one_way_function_reserves_no_error_name() {
-    let declared = FrozenUnit::Struct {
+    let declared = FrozenUnit::Struct(unit_items::Struct {
         docstring: None,
         parameters: vec![],
         name: "ChatPokeError".to_string(),
         fields: vec![],
         span: (0, 0),
-    };
-    let proto = FrozenUnit::Protocol {
+    });
+    let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: String::new(),
         parameters: vec![],
         name: "Chat".to_string(),
-        functions: vec![FrozenUnit::Function {
+        functions: vec![FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
             name: "poke".to_string(),
             parameters: vec![],
@@ -1519,9 +1520,9 @@ fn a_one_way_function_reserves_no_error_name() {
             _return: None, // one-way
             throws: vec![],
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    };
+    });
     let schemas = vec![("chat".to_string(), vec![declared, proto])];
     assert!(generate_rust(&code_req(&schemas)).is_ok());
 }
@@ -1533,11 +1534,11 @@ fn a_one_way_function_reserves_no_error_name() {
 fn a_union_is_refused_with_a_clear_error() {
     let schemas = vec![(
         "api".to_string(),
-        vec![FrozenUnit::Struct {
+        vec![FrozenUnit::Struct(unit_items::Struct {
             docstring: None,
             parameters: vec![],
             name: "S".to_string(),
-            fields: vec![FrozenUnit::Field {
+            fields: vec![FrozenUnit::Field(unit_items::Field {
                 docstring: None,
                 parameters: vec![],
                 optional: false,
@@ -1548,9 +1549,9 @@ fn a_union_is_refused_with_a_clear_error() {
                 ]),
                 default: None,
                 span: (0, 0),
-            }],
+            })],
             span: (0, 0),
-        }],
+        })],
     )];
     let err = generate_rust(&code_req(&schemas)).unwrap_err().to_string();
     assert_eq!(
@@ -1583,11 +1584,11 @@ fn a_big_fixed_array_out_of_reach_of_the_attribute_is_refused() {
     ] {
         let schemas = vec![(
             "api".to_string(),
-            vec![FrozenUnit::Struct {
+            vec![FrozenUnit::Struct(unit_items::Struct {
                 docstring: None,
                 parameters: vec![],
                 name: "S".to_string(),
-                fields: vec![FrozenUnit::Field {
+                fields: vec![FrozenUnit::Field(unit_items::Field {
                     docstring: None,
                     parameters: vec![],
                     optional,
@@ -1595,9 +1596,9 @@ fn a_big_fixed_array_out_of_reach_of_the_attribute_is_refused() {
                     ty,
                     default: None,
                     span: (0, 0),
-                }],
+                })],
                 span: (0, 0),
-            }],
+            })],
         )];
         let err = generate_rust(&code_req(&schemas)).unwrap_err().to_string();
         assert!(
@@ -1614,11 +1615,11 @@ fn a_big_fixed_array_out_of_reach_of_the_attribute_is_refused() {
 fn a_big_fixed_array_field_uses_serde_big_array() {
     let schemas = vec![(
         "api".to_string(),
-        vec![FrozenUnit::Struct {
+        vec![FrozenUnit::Struct(unit_items::Struct {
             docstring: None,
             parameters: vec![],
             name: "S".to_string(),
-            fields: vec![FrozenUnit::Field {
+            fields: vec![FrozenUnit::Field(unit_items::Field {
                 docstring: None,
                 parameters: vec![],
                 optional: false,
@@ -1630,9 +1631,9 @@ fn a_big_fixed_array_field_uses_serde_big_array() {
                 },
                 default: None,
                 span: (0, 0),
-            }],
+            })],
             span: (0, 0),
-        }],
+        })],
     )];
     let src = generate_rust(&code_req(&schemas))
         .unwrap()
@@ -1827,11 +1828,11 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
                 value: ConfigValue::Str(framing.into()),
             });
         }
-        FrozenUnit::Protocol {
+        FrozenUnit::Protocol(unit_items::Protocol {
             docstring: "Gate".to_string(),
             parameters,
             name: "Gate".to_string(),
-            functions: vec![FrozenUnit::Function {
+            functions: vec![FrozenUnit::Function(unit_items::Function {
                 docstring: String::new(),
                 name: "ping".to_string(),
                 parameters: vec![],
@@ -1839,9 +1840,9 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
                 _return: Some(TypeRef::Primitive(PrimitiveType::U32)),
                 throws: vec![],
                 span: (0, 0),
-            }],
+            })],
             span: (0, 0),
-        }
+        })
     };
     let generate = |framing| {
         let schemas = vec![("gate".to_string(), lockstep(vec![proto(framing)]))];
@@ -1879,14 +1880,14 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
 fn unverified_gate(marker: ConfigValue, set: Vec<comline_core::schema::ir::frozen::unit::Guarantee>) -> String {
     let schemas = vec![(
         "gate".to_string(),
-        lockstep(vec![FrozenUnit::Protocol {
+        lockstep(vec![FrozenUnit::Protocol(unit_items::Protocol {
             docstring: String::new(),
             parameters: vec![
                 FrozenUnit::Property { name: "unverified".into(), value: marker },
                 FrozenUnit::Unverified(set),
             ],
             name: "Gate".to_string(),
-            functions: vec![FrozenUnit::Function {
+            functions: vec![FrozenUnit::Function(unit_items::Function {
                 docstring: String::new(),
                 name: "ping".to_string(),
                 parameters: vec![],
@@ -1894,9 +1895,9 @@ fn unverified_gate(marker: ConfigValue, set: Vec<comline_core::schema::ir::froze
                 _return: None,
                 throws: vec![],
                 span: (0, 0),
-            }],
+            })],
             span: (0, 0),
-        }]),
+        })]),
     )];
     generate_rust(&code_req(&schemas)).unwrap().remove(0).contents
 }
@@ -2017,7 +2018,7 @@ fn async_makes_a_connection_protocol_async() {
 
     // A protocol that isn't on a connection has no async form.
     let mut units = one_plain_protocol("Rpc");
-    if let FrozenUnit::Protocol { parameters, .. } = &mut units[0] {
+    if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut units[0] {
         parameters.push(FrozenUnit::Property {
             name: "framing".into(),
             value: ConfigValue::Str("datagram".into()),
@@ -2036,13 +2037,13 @@ fn async_makes_a_connection_protocol_async() {
 #[test]
 fn an_async_protocols_names_are_checked_for_collisions() {
     let mut units = one_plain_protocol("Rpc");
-    units.push(FrozenUnit::Struct {
+    units.push(FrozenUnit::Struct(unit_items::Struct {
         docstring: None,
         parameters: vec![],
         name: "RpcAsyncSender".into(),
         fields: vec![],
         span: (0, 0),
-    });
+    }));
     let schemas = vec![("rpc".to_string(), units)];
     let req = GenerateRequest {
         async_api: true,
@@ -2061,9 +2062,9 @@ fn an_async_protocols_names_are_checked_for_collisions() {
 #[test]
 fn jsonrpc_on_a_connection_gets_the_connection_api() {
     let mut units = one_plain_protocol("Rpc");
-    let FrozenUnit::Protocol { parameters, .. } = units
+    let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = units
         .iter_mut()
-        .find(|u| matches!(u, FrozenUnit::Protocol { .. }))
+        .find(|u| matches!(u, FrozenUnit::Protocol(_)))
         .unwrap()
     else {
         unreachable!()

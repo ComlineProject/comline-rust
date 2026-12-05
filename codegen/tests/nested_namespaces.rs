@@ -7,6 +7,7 @@ use comline_codegen::{connections, facts, GenerateRequest, Mode, PackageMeta, Ta
 use comline_codegen_rust::generate_rust;
 use comline_conformance::nested_protocol;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
+use comline_core::schema::ir::frozen::unit_items;
 
 /// The request `comline generation` sends for the nested-protocol fixture in
 /// `mode`, with the facts its protocol's wire numbers come from.
@@ -87,15 +88,15 @@ fn the_spelling_leaves_numbers_and_hashes_alone() {
     assert_eq!(schemas[0].0, "chat/admin");
     let facts = req.facts.as_ref().unwrap();
     let admin = facts::protocol(Some(facts), "chat/admin", "Admin").expect("facts for Admin");
-    let Some(FrozenUnit::Protocol {
+    let Some(FrozenUnit::Protocol(unit_items::Protocol {
         name,
         parameters,
         functions,
         ..
-    }) = schemas[0]
+    })) = schemas[0]
         .1
         .iter()
-        .find(|u| matches!(u, FrozenUnit::Protocol { .. }))
+        .find(|u| matches!(u, FrozenUnit::Protocol(_)))
     else {
         panic!("the fixture has a protocol")
     };

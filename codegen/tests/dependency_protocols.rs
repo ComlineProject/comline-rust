@@ -14,6 +14,7 @@ use comline_codegen::{connections, facts, GenerateRequest, Mode, PackageMeta, Ta
 use comline_codegen_rust::generate_rust;
 use comline_conformance::{dependency_and_own_protocols, dependency_protocol, Fixture};
 use comline_core::schema::ir::frozen::types::{PrimitiveType, TypeRef};
+use comline_core::schema::ir::frozen::unit_items;
 use comline_core::schema::ir::frozen::unit::{ConfigValue, FrozenUnit};
 
 /// The request `comline generation` sends for `fx` in `mode`: with the
@@ -150,12 +151,12 @@ fn a_dependencys_protocol_is_off_the_package_connection_beside_the_packages_own(
     let mut addressed = BTreeMap::new();
     for (namespace, units) in &req.schemas {
         for unit in units {
-            let FrozenUnit::Protocol {
+            let FrozenUnit::Protocol(unit_items::Protocol {
                 name,
                 parameters,
                 functions,
                 ..
-            } = unit
+            }) = unit
             else {
                 continue;
             };
@@ -182,11 +183,11 @@ fn jsonrpc_protocol(name: &str, function: &str, client: bool) -> FrozenUnit {
             value: ConfigValue::Name("Client".to_string()),
         });
     }
-    FrozenUnit::Protocol {
+    FrozenUnit::Protocol(unit_items::Protocol {
         docstring: String::new(),
         parameters,
         name: name.to_string(),
-        functions: vec![FrozenUnit::Function {
+        functions: vec![FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
             parameters: vec![],
             name: function.to_string(),
@@ -194,9 +195,9 @@ fn jsonrpc_protocol(name: &str, function: &str, client: bool) -> FrozenUnit {
             _return: Some(TypeRef::Primitive(PrimitiveType::U32)),
             throws: vec![],
             span: (0, 0),
-        }],
+        })],
         span: (0, 0),
-    }
+    })
 }
 
 /// A dependency's `jsonrpc` protocol with a function the package's own has is
