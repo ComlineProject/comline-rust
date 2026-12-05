@@ -3,6 +3,7 @@ use crate::genco::ident::serde_rename;
 
 //
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
+use comline_core::schema::ir::frozen::unit_items;
 
 //
 use genco::prelude::*;
@@ -45,19 +46,20 @@ pub fn make_variant(name: &str) -> Tokens<Rust> {
 mod tests {
     //
     use comline_core::schema::ir::frozen::unit::FrozenUnit;
+    use comline_core::schema::ir::frozen::unit_items;
     use indoc::indoc;
 
     
     #[test]
     pub fn enum_is_correct() {
         let variants = &[
-            FrozenUnit::Enum {
+            FrozenUnit::Enum(unit_items::Enum {
                 docstring: None, name: "Foo".to_owned(),
                 variants: vec![
                     FrozenUnit::EnumVariant("One".to_owned(), (0, 0))
                 ],
                 span: (0, 0)
-            }
+            })
         ];
         
         pretty_assertions::assert_eq!(

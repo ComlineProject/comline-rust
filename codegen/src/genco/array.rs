@@ -1,4 +1,5 @@
 use comline_core::schema::ir::frozen::{types::TypeRef, unit::FrozenUnit};
+use comline_core::schema::ir::frozen::unit_items;
 
 
 /// The dependency line a crate needs once a field is a fixed array longer
@@ -9,9 +10,9 @@ const BIG_ARRAY_DEP: &str = "serde-big-array = \"0.5\"";
 /// Whether a specific struct or error field needs the `serde_big_array` crate
 pub fn uses_big_array(units: &[FrozenUnit]) -> bool {
     units.iter().any(|unit| match unit {
-        FrozenUnit::Struct { fields, .. } | FrozenUnit::Error { fields, .. } => {
+        FrozenUnit::Struct(unit_items::Struct { fields, .. }) | FrozenUnit::Error(unit_items::Error { fields, .. }) => {
             fields.iter().any(
-                |f| matches!(f, FrozenUnit::Field { ty, optional: false, .. } if is_big_array(ty)),
+                |f| matches!(f, FrozenUnit::Field(unit_items::Field { ty, optional: false, .. }) if is_big_array(ty)),
             )
         },
         _ => false,

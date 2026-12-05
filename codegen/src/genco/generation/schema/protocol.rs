@@ -1,5 +1,6 @@
 //
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
+use comline_core::schema::ir::frozen::unit_items;
 
 //
 use genco::prelude::*;
@@ -36,7 +37,7 @@ fn make_protocol_calls_constant(protocol_name: &str, calls: &[FrozenUnit]) -> To
     let const_name = format!("{}_CALLS", protocol_name.to_uppercase());
 
     let calls_names = calls.iter().map(|c| match c {
-        FrozenUnit::Function { name, ..} => name,
+        FrozenUnit::Function(unit_items::Function { name, ..}) => name,
         _ => {
             panic!("Shouldnt be here")
         }
@@ -51,34 +52,35 @@ fn make_protocol_calls_constant(protocol_name: &str, calls: &[FrozenUnit]) -> To
 mod tests {
     //
     use comline_core::schema::ir::frozen::unit::FrozenUnit;
+    use comline_core::schema::ir::frozen::unit_items;
 
     #[test]
     pub fn protocol_calls_constant_is_correct() {
         /*
         let protocol = &[
-            FrozenUnit::Protocol {
+            FrozenUnit::Protocol(unit_items::Protocol {
                 docstring: "".to_string(), parameters: vec![],
                 name: "Foo".to_owned(), functions: vec![
                     
                 ],
                 span: (0, 0)
-            }
+            })
         ];
         */
 
         let protocol_functions = &[
-          FrozenUnit::Function {
+          FrozenUnit::Function(unit_items::Function {
                 docstring: "".to_string(), parameters: vec![],
                 name: "bar".to_owned(), arguments: vec![],
                  _return: None, throws: vec![],
                 span: (0, 0)
-            },
-            FrozenUnit::Function {
+            }),
+            FrozenUnit::Function(unit_items::Function {
                 docstring: "".to_string(), parameters: vec![],
                 name: "baz".to_owned(), arguments: vec![],
                 _return: None, throws: vec![],
                 span: (0, 0)
-            },  
+            }),  
         ];
         
         let constant = super::make_protocol_calls_constant("Foo", protocol_functions);
