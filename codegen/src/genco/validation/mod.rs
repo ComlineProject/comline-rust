@@ -16,7 +16,7 @@ use crate::ident::ident;
 
 //
 use comline_codegen::validation::{Plan, ValidateOnDecode};
-use comline_core::schema::ir::frozen::unit::FrozenUnit;
+use comline_core::schema::ir::frozen::unit::{FrozenArgument, FrozenUnit};
 use comline_core::schema::ir::frozen::unit_items;
 
 //
@@ -52,6 +52,23 @@ pub fn field_members<'c>(fcx: &FileContext<'c, '_>, owner: &str, fields: &'c [Fr
                 name: name.clone(),
                 optional: *optional,
                 plan: fcx.ctx.validation.plan(fcx.namespace, ty, parameters, &at)?,
+            })
+        })
+        .collect()
+}
+
+
+/// The plans for the arguments of `owner` (`Proto.function`), as its
+/// params struct's fields.
+pub fn argument_members<'c>(fcx: &FileContext<'c, '_>, owner: &str, arguments: &[FrozenArgument]) -> Result<Vec<Member<'c>>> {
+    arguments
+        .iter()
+        .map(|arg| {
+            let at = format!("schema '{}', '{owner}' argument '{}'", fcx.namespace, arg.name);
+            Ok(Member {
+                name: arg.name.clone(),
+                optional: false,
+                plan: fcx.ctx.validation.plan(fcx.namespace, &arg.ty, &[], &at)?,
             })
         })
         .collect()
@@ -168,6 +185,17 @@ pub fn render_decode_shadow(fcx: &FileContext, ty: &str, members: &[Member], fie
                 $(render_validate_call(fcx))?;
                 $(fcx.mark("Ok"))(value)
             }
+        }
+    }
+}
+
+
+/// After a params struct `p` decodes: `stop` the call the way an
+/// undecodable one stops, when its checks fail.
+pub fn render_params_check(stop: rust::Tokens) -> rust::Tokens {
+    quote! {
+        if $RT::Validate::validate_first(&p).is_err() {
+            $stop
         }
     }
 }

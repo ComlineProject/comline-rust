@@ -54,6 +54,17 @@ impl<'r> Encoding<'r> {
         Self { name, mapping, encodings }
     }
 
+    /// The type it maps to, by the path its mapping names: for where a type
+    /// is spelled out rather than imported (`pub type Format = ..`), and docs.
+    pub fn path(&self) -> &'r str {
+        &self.mapping.type_path
+    }
+
+    /// The type's own name, the last segment of its path: what a doc says.
+    pub fn type_name(&self) -> &'r str {
+        self.path().rsplit("::").next().unwrap_or_default()
+    }
+
     /// The type it maps to, imported from its module when the path has one.
     pub fn ty(&self) -> rust::Tokens {
         let path = self.mapping.type_path.trim_start_matches("::");

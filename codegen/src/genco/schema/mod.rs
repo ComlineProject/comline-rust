@@ -9,9 +9,10 @@ mod protocols;
 
 //
 use crate::genco::{bounds, context::{Context, FileContext}, Rendered};
-use protocols::ProtocolArgs;
 
 //
+use comline_codegen::connections;
+use comline_core::schema::ir::frozen::schema_ir_hash;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
 use comline_core::schema::ir::frozen::unit_items;
 
@@ -24,7 +25,7 @@ use genco::prelude::*;
 /// Renders one schema's file: its items, and what they turned out to use.
 pub fn render(ctx: &Context, namespace: &str, units: &[FrozenUnit]) -> Result<Rendered> {
     let fcx = FileContext::new(ctx, namespace, units);
-    let mut tokens = rust::Tokens::new();
+    let mut tokens = render_file_items(&fcx)?;
 
     for unit in units {
         let item = match unit {
@@ -33,9 +34,7 @@ pub fn render(ctx: &Context, namespace: &str, units: &[FrozenUnit]) -> Result<Re
             FrozenUnit::Enum(item) => enums::render_enum(&fcx, item),
             FrozenUnit::Struct(item) => structs::render_struct(&fcx, item)?,
             FrozenUnit::Error(item) => errors::render_error(&fcx, item)?,
-            FrozenUnit::Protocol(unit_items::Protocol { docstring, parameters, name, functions, .. }) => {
-                protocols::render_protocol(&ProtocolArgs { docstring, parameters, name, functions })
-            },
+            FrozenUnit::Protocol(item) => protocols::render_protocol(&fcx, item)?,
 
             // Applied where a value uses it, by that value's owner (`validation`).
             FrozenUnit::Validator(_) => continue,
@@ -67,6 +66,70 @@ pub fn render(ctx: &Context, namespace: &str, units: &[FrozenUnit]) -> Result<Re
         tokens,
         needs: fcx.needs.into_inner(),
     })
+}
+
+/// What a file with protocols declares before its items: its IR hash, and
+/// what its protocols share with the rest of the package (the connection's
+/// hash, the package's format).
+fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
+    let ctx = fcx.ctx;
+    let req = ctx.req;
+    let protocols: Vec<&unit_items::Protocol> = fcx.units
+        .iter()
+        .filter_map(|unit| match unit {
+            FrozenUnit::Protocol(protocol) => Some(protocol),
+            _ => None,
+        })
+        .collect();
+
+    let mut tokens = rust::Tokens::new();
+    if protocols.is_empty() {
+        return Ok(tokens);
+    }
+
+    quote_in! { tokens =>
+        $(render_docs(Some(
+            "Canonical digest of the frozen IR this file was generated from — the\n\
+             two ends of a connection must agree on it, and the handshake checks."
+        )))
+        pub const IR_HASH: u64 = $(format!("{:#018x}", schema_ir_hash(fcx.units)));
+    }
+    tokens.line();
+
+    let has_connection = protocols
+        .iter()
+        .any(|p| connections::on_connection_among(&req.schemas, req.packages(), &req.encodings, &p.parameters));
+    // A framing that writes no grammar of its own carries what the
+    // package's format encodes, so only a file with such a protocol has use
+    // for it.
+    let needs_format = protocols.iter().any(|p| ctx.framing_of(&p.parameters).grammar().is_none());
+
+    if ctx.package.is_some() {
+        todo!("the package module's shared items, which aren't ported yet")
+    }
+
+    if has_connection {
+        quote_in! { tokens =>
+            $(render_docs(Some(
+                "Digest of every schema in the package — what a connection's handshake\n\
+                 checks, so both ends agree on each protocol's number."
+            )))
+            pub const CONNECTION_IR_HASH: u64 = $(format!("{:#018x}", connections::connection_ir_hash(&ctx.emitted)));
+        }
+        tokens.line();
+    }
+    if needs_format {
+        quote_in! { tokens =>
+            $(render_docs(Some(
+                "The package's wire format (`wire.format`): what this file's helpers\n\
+                 encode with, and what the peer has to speak too."
+            )))
+            pub type Format = $(ctx.wire_format().path());
+        }
+        tokens.line();
+    }
+
+    Ok(tokens)
 }
 
 /// A docstring as `///` lines, one per line of it.

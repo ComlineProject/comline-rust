@@ -51,6 +51,8 @@ const PORTED: &[&str] = &[
     "chars",
     "unions",
     "large_fixed_arrays_nested",
+    "lockstep",
+    "framing_jsonrpc",
 ];
 
 
