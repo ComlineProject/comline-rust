@@ -20,10 +20,7 @@ mod genco;
 mod deps_pin;
 
 // Re-exports
-pub use {
-    generator::generate_rust,
-    deps_pin::STD_REV
-};
+pub use deps_pin::STD_REV;
 
 // External modules
 use comline_codegen::docs::{DocsTable, Topic};
@@ -105,6 +102,16 @@ pub const DOCS: DocsTable = &[(
     Topic::Connections,
     "https://comlineproject.github.io/docs/languages/rust/connections/#when-theyre-generated",
 )];
+
+/// Generate Rust for `req`. With `COMLINE_RUST_GENCO` set, the genco port
+/// (generation#162) generates in place of the existing generator, so the
+/// whole test suite can run against it.
+pub fn generate_rust(req: &comline_codegen::GenerateRequest) -> eyre::Result<Vec<comline_codegen::GeneratedFile>> {
+    match std::env::var_os("COMLINE_RUST_GENCO") {
+        Some(_) => genco::generate(req),
+        None => generator::generate_rust(req),
+    }
+}
 
 /// Contribute the Rust generator to a CLI's [`Registry`](comline_codegen::Registry).
 pub fn register(registry: &mut comline_codegen::Registry) {

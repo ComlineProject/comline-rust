@@ -61,6 +61,25 @@ pub fn render(ctx: &Context, namespace: &str, units: &[FrozenUnit]) -> Result<Re
     // The bounds helpers the items above turned out to share.
     tokens.append(bounds::render_helpers(&fcx));
 
+    // A trait the schema took the name of is written by its full path, and
+    // imported as `_` above everything else so its methods stay callable.
+    // Not every file calls one, and a warning there is one a consumer can't
+    // fix.
+    let traits = fcx.unnamed_traits.take();
+    if !traits.is_empty() {
+        let mut head = rust::Tokens::new();
+        for path in traits {
+            quote_in! { head =>
+                #[allow(unused_imports)]
+                use $(path.trim_start_matches("::")) as _;
+            }
+            head.push();
+        }
+        head.line();
+        head.append(tokens);
+        tokens = head;
+    }
+
     Ok(Rendered {
         namespace: namespace.to_string(),
         tokens,

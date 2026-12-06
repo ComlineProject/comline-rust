@@ -97,6 +97,21 @@ pub fn path(name: &str) -> &'static str {
 }
 
 
+/// The traits among [`PATHS`]: their methods (`fmt.decode(..)`) are only
+/// callable with the trait in scope, so one written by its full path is
+/// still imported, as `_`.
+const TRAITS: &[&str] = &[
+    "Serialize", "Deserialize", "AsyncDispatch", "AsyncPeer", "AsyncTransport",
+    "ConnectionFraming", "Dispatch", "Peer", "WireFormat", "Transport",
+];
+
+
+/// Whether `name` is a trait whose methods the code calls.
+pub fn is_trait(name: &str) -> bool {
+    TRAITS.contains(&name)
+}
+
+
 /// Whether `name` is in the prelude, so in scope without an import.
 pub fn is_prelude(name: &str) -> bool {
     PRELUDE.contains(&name)

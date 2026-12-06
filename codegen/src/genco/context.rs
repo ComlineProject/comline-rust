@@ -1,7 +1,7 @@
 //
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 //
 use crate::genco::{
@@ -163,6 +163,10 @@ pub struct FileContext<'c, 'r> {
 
     /// What the rendered file turned out to use: crates, features.
     pub needs: RefCell<Needs>,
+
+    /// The traits written by their full path because the schema took their
+    /// name, each imported as `_` so their methods stay callable.
+    pub unnamed_traits: RefCell<BTreeSet<&'static str>>,
 }
 
 impl<'c, 'r> FileContext<'c, 'r> {
@@ -184,6 +188,7 @@ impl<'c, 'r> FileContext<'c, 'r> {
                 .collect(),
             bounds: RefCell::new(Helpers::default()),
             needs: RefCell::new(Needs::default()),
+            unnamed_traits: RefCell::default(),
         }
     }
 
@@ -194,6 +199,9 @@ impl<'c, 'r> FileContext<'c, 'r> {
         // The runtime's async driver sits beside the blocking connection and
         // transport, behind its `async` feature: a file naming it needs that.
         let path = imports::path(name);
+        if path.starts_with("::comline_runtime::") {
+            self.needs.borrow_mut().runtime = true;
+        }
         if (path.starts_with("::comline_runtime::connection::") || path.starts_with("::comline_runtime::transport::"))
             && (name.contains("Async") || name == "Answer")
         {
@@ -201,6 +209,9 @@ impl<'c, 'r> FileContext<'c, 'r> {
         }
 
         if self.taken.contains(name) {
+            if imports::is_trait(name) {
+                self.unnamed_traits.borrow_mut().insert(path);
+            }
             quote!($(imports::path(name)))
         } else if imports::is_prelude(name) {
             quote!($name)
