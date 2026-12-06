@@ -5,8 +5,11 @@
 /// by git rev (no crates.io yet); see design/runtime-repo-structure.md.
 pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 
-/// The first with `datagram@3` and `comline@2`, core's defaults.
-pub const RUNTIME_REV: &str = "e7362217e95f8d22bbce181746562054974e659a";
+/// The first with `datagram@3` and `comline@2`, core's defaults, and with
+/// `handshake::per_protocol`, which the genco port's per-protocol
+/// connections build their handshake through (the `per-protocol-handshake`
+/// branch, until it lands).
+pub const RUNTIME_REV: &str = "9fe59547f5c4779ad99332d9c60709e75bce654b";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of

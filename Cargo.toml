@@ -8,15 +8,5 @@ members = [
 # Room for `libgen/` (FFI / dylib — G2c), `runtime/` as they land.
 # See ComlineProject/docs → Design → Runtime & generation repository structure.
 
-# TEMPORARY - local iteration against the sibling `core` and `generation`
-# checkouts' `encoding-facts` branches. Remove before pushing; re-pin the
-# git revs instead once those land. CI has no sibling checkout.
-[patch."https://github.com/ComlineProject/core"]
-comline-core = { path = "../../core/core" }
-
-[patch."https://github.com/ComlineProject/generation"]
-comline-codegen = { path = "../../generation/codegen" }
-comline-conformance = { path = "../../generation/conformance" }
-
 [profile.release]
 opt-level = 2

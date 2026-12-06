@@ -9,8 +9,8 @@ license = "GPL-3.0-only"
 # repository structure — no crates.io publishing at this stage). Pinned to the
 # same generation rev `comline-typescript` uses, so a CLI build has one
 # `comline-codegen`. Local iteration: add a `[patch]` onto a sibling checkout.
-comline-codegen = { git = "https://github.com/ComlineProject/generation", rev = "de80ac958c100052a50d1873671f279c21901c18" }
-comline-core = { git = "https://github.com/ComlineProject/core", rev = "f442f2acf5658064e5cbe441d7dbbeefd2c0b831", default-features = false }
+comline-codegen = { git = "https://github.com/ComlineProject/generation", rev = "a16aefa543e9757a9d04a0b42a2923586e105460" }
+comline-core = { git = "https://github.com/ComlineProject/core", rev = "0deae6b3c84cddbef9565b8413fe82446e5b5cbd", default-features = false }
 
 eyre = "0.6.8"
 genco = "0.20.2"
@@ -29,6 +29,6 @@ path = "src/bin/comline-gen-rust.rs"
 # (`tests/conformance.rs`, against `tests/golden/`): every fixture is a whole
 # package. Same generation rev as `comline-codegen` above, so the corpus and
 # the generator share one `comline-codegen`.
-comline-conformance = { git = "https://github.com/ComlineProject/generation", rev = "de80ac958c100052a50d1873671f279c21901c18" }
+comline-conformance = { git = "https://github.com/ComlineProject/generation", rev = "a16aefa543e9757a9d04a0b42a2923586e105460" }
 # The tests compile schemas, so they need core's compiler.
-comline-core = { git = "https://github.com/ComlineProject/core", rev = "f442f2acf5658064e5cbe441d7dbbeefd2c0b831" }
+comline-core = { git = "https://github.com/ComlineProject/core", rev = "0deae6b3c84cddbef9565b8413fe82446e5b5cbd" }
