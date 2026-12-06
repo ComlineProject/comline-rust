@@ -20,8 +20,9 @@ pub fn run(req: &GenerateRequest) -> Result<()> {
     // here, never rendered as something else.
     encodings::check(req)?;
 
-    // A protocol addressed by wire numbers, or running `comline@2`, has the
-    // facts it needs; nothing is ever numbered by position instead.
+    // A protocol addressed by wire numbers, or running a handshake that
+    // compares schemas per protocol, has the facts it needs; nothing is ever
+    // numbered by position instead.
     facts::check(req)?;
 
     // A name the generator is about to make up may already mean something in

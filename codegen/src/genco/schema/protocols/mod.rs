@@ -15,7 +15,6 @@ use functions::Function;
 
 //
 use comline_codegen::{connections, facts};
-use comline_codegen::facts::HANDSHAKE_COMLINE2;
 use comline_core::schema::idl::annotations::IMPLICIT_HANDSHAKE;
 use comline_core::schema::ir::frozen::unit::{FrozenUnit, Guarantee};
 use comline_core::schema::ir::frozen::unit_items;
@@ -55,8 +54,9 @@ pub struct Protocol<'c, 'r> {
     pub number: u16,
     /// The framing calls by number, so its dispatcher matches numbers.
     pub by_id: bool,
-    /// Under `comline@2`, what each function's call is checked by before
-    /// it's sent: its wire number. By the functions' order.
+    /// When the handshake compares schemas per protocol, what each
+    /// function's call is checked by before it's sent: its wire number. By
+    /// the functions' order.
     pub checks: Vec<Option<u16>>,
     /// The package's `Services` provides it, so its dispatcher is what a
     /// reader needn't see: it stays `pub`, for providing it by hand.
@@ -142,14 +142,19 @@ impl<'c, 'r> Protocol<'c, 'r> {
             _ => open,
         };
 
-        match connections::handshake_name(parameters) == HANDSHAKE_COMLINE2 {
-            true => "the package's `accept` / `serve` / `connect`, which run `comline@2` with this package's facts".into(),
-            false => format!("{open}, or let the package's `serve` / `connect` do it"),
+        // A handshake that compares schemas per protocol is built from the
+        // package's facts, which only the package's module has.
+        match fcx.ctx.handshake_of(parameters).filter(|h| h.compares_per_protocol()) {
+            Some(handshake) => format!(
+                "the package's `accept` / `serve` / `connect`, which run `{}` with this package's facts",
+                handshake.name
+            ),
+            None => format!("{open}, or let the package's `serve` / `connect` do it"),
         }
     }
 
-    /// Under `comline@2`: the check the `i`th function's call runs before
-    /// it's sent, through `peer`.
+    /// When the handshake compares schemas per protocol: the check the
+    /// `i`th function's call runs before it's sent, through `peer`.
     pub fn check(&self, fcx: &FileContext, i: usize, peer: &str) -> Option<rust::Tokens> {
         let function = self.checks[i]?;
         let helper = match self.asynchronous {

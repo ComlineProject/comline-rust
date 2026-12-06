@@ -74,15 +74,25 @@ const PORTED: &[&str] = &[
 ];
 
 
+/// Why genco writes a fixture's file differently from the existing generator.
+const UNUSED_IMPORTS: &str = "the existing generator imports `CallError`, `Envelope` and `Fault` for every protocol file, \
+     and `admin`'s functions are all one-way, which use none of them: genco imports what a file uses";
+const PER_PROTOCOL: &str = "the connection's handshake compares schemas per protocol, and genco writes against the \
+     runtime's `PerProtocolHandshake` with the handshake's mapped type, where the existing generator writes \
+     `comline@2`'s own API";
+
+
 /// Where genco is meant to differ from the existing generator: the fixture,
-/// the one file that differs, and why. Anything else differing fails, and
-/// so does the file coming out the same.
-const DIFFERS_ON_PURPOSE: &[(&str, &str, &str)] = &[(
-    "connections_subset",
-    "conformance/admin.rs",
-    "the existing generator imports `CallError`, `Envelope` and `Fault` for every protocol file, and \
-     `admin`'s functions are all one-way, which use none of them: genco imports what a file uses",
-)];
+/// a file that differs, and why. A fixture differing in any file it doesn't
+/// list fails, and so does one of its listed files coming out the same.
+const DIFFERS_ON_PURPOSE: &[(&str, &str, &str)] = &[
+    ("connections_subset", "conformance/admin.rs", UNUSED_IMPORTS),
+    ("connections_subset", "connection.rs", PER_PROTOCOL),
+    ("handshake_comline2", "connection.rs", PER_PROTOCOL),
+    ("connections_default", "connection.rs", PER_PROTOCOL),
+    ("dependency_and_own_protocols", "connection.rs", PER_PROTOCOL),
+    ("nested_protocol", "connection.rs", PER_PROTOCOL),
+];
 
 
 /// What one fixture came to.
@@ -126,10 +136,20 @@ fn genco_generates_what_the_existing_generator_does() {
     for fx in corpus() {
         let outcome = compare(&fx);
         let ported = PORTED.contains(&fx.name);
-        if let Some((_, file, why)) = DIFFERS_ON_PURPOSE.iter().find(|(name, ..)| *name == fx.name) {
+        let mut on_purpose: Vec<&Path> = DIFFERS_ON_PURPOSE
+            .iter()
+            .filter(|(name, ..)| *name == fx.name)
+            .map(|(_, file, _)| Path::new(file))
+            .collect();
+        on_purpose.sort();
+        if !on_purpose.is_empty() {
             match &outcome {
-                Outcome::Differs(paths) if paths.len() == 1 && paths[0] == Path::new(file) => {},
-                _ => failures.push(format!("{}: {outcome}, but only `{file}` is to differ ({why})", fx.name)),
+                Outcome::Differs(paths) if paths.iter().map(PathBuf::as_path).eq(on_purpose.iter().copied()) => {},
+                _ => failures.push(format!(
+                    "{}: {outcome}, but exactly {} are to differ (`DIFFERS_ON_PURPOSE` says why)",
+                    fx.name,
+                    on_purpose.iter().map(|p| format!("`{}`", p.display())).collect::<Vec<_>>().join(", ")
+                )),
             }
             report.push(format!("~ {:<30} {outcome} (on purpose)", fx.name));
             continue;

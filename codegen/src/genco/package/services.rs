@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 //
-use super::{c2, display_path, entry_const, protocol_path, runtime_error, slot_of, Package, Shape};
+use super::{display_path, per_protocol, entry_const, protocol_path, runtime_error, slot_of, Package, Shape};
 use crate::genco::schema::render_docs;
 use crate::ident::ident;
 
@@ -34,9 +34,9 @@ fn sides_of(servers: bool, clients: bool) -> String {
 
 /// `Absent`, what stands for a protocol left out.
 pub fn render_absent(package: &Package, shape: &Shape) -> rust::Tokens {
-    let left_out = match shape.comline2 {
-        true => "and the `comline@2` Hello doesn't list it unless this end calls it.",
-        false => "and the connection has no dispatcher for it.",
+    let left_out = match shape.negotiates {
+        true => format!("and the `{}` handshake doesn't list it unless this end calls it.", package.connection.handshake),
+        false => "and the connection has no dispatcher for it.".to_string(),
     };
 
     quote! {
@@ -55,7 +55,7 @@ pub fn render_absent(package: &Package, shape: &Shape) -> rust::Tokens {
 pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
     let transport = shape.transport();
     let result = quote!(Result<(), $(runtime_error())>);
-    let entry_ty = quote!(Option<$(c2("ProtocolEntry"))<'static>>);
+    let entry_ty = quote!(Option<$(per_protocol("ProtocolEntry"))<'static>>);
 
     let mut written: Vec<String> = Vec::new();
     let mut tokens = rust::Tokens::new();
@@ -71,7 +71,7 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
         // A protocol the peer refused isn't registered: nothing will call
         // it, and `provide` would fail. With no Hello there's nothing to
         // check against.
-        let refused = shape.comline2.then(|| {
+        let refused = shape.negotiates.then(|| {
             let agreed = match shape.asynchronous {
                 true => "negotiated(&conn.handle())",
                 false => "negotiated(&mut *conn)",
@@ -92,7 +92,7 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
             ))))
             #[doc(hidden)]
             pub trait $(&slot) {
-                $(if shape.comline2 {
+                $(if shape.negotiates {
                     $(render_docs(Some("Its entry in the Hello, when something provides it.")))
                     const ENTRY: $(&entry_ty);
                 })
@@ -100,7 +100,7 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
             }
 
             impl $(&slot) for Absent {
-                $(if shape.comline2 {
+                $(if shape.negotiates {
                     const ENTRY: $(&entry_ty) = None;
                 })
                 fn provide<T: $(&transport)>(self, _conn: &mut Connection<T>) -> $(&result) {
@@ -109,7 +109,7 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
             }
 
             impl<P: $(&path)$(shape.bound())> $(&slot) for P {
-                $(if shape.comline2 {
+                $(if shape.negotiates {
                     const ENTRY: $(&entry_ty) = Some($(&entry));
                 })
                 fn provide<T: $(&transport)>(self, conn: &mut Connection<T>) -> $(&result) {
@@ -194,7 +194,7 @@ impl<'p> Side<'p> {
     }
 
     /// The struct, its constructors, a `with_` per field, and `provide_on`.
-    pub fn render(&self, _package: &Package, shape: &Shape) -> rust::Tokens {
+    pub fn render(&self, package: &Package, shape: &Shape) -> rust::Tokens {
         let ty = self.ty;
         let generics = self.generics();
         let absent = vec!["Absent"; self.provided.len()].join(", ");
@@ -219,20 +219,24 @@ impl<'p> Side<'p> {
             }
         });
 
-        let provide_docs = match shape.comline2 {
-            true => "Provide every protocol given on `conn`: the peer's calls to them come here.\n\
-                     The protocols left [`Absent`] aren't provided, and neither is one the\n\
-                     `comline@2` handshake didn't accept (the peer refused it): it is skipped.",
+        let provide_docs = match shape.negotiates {
+            true => format!(
+                "Provide every protocol given on `conn`: the peer's calls to them come here.\n\
+                 The protocols left [`Absent`] aren't provided, and neither is one the\n\
+                 `{}` handshake didn't accept (the peer refused it): it is skipped.",
+                package.connection.handshake
+            ),
             false => "Provide every protocol given on `conn`: the peer's calls to them come here.\n\
-                      The protocols left [`Absent`] aren't provided.",
+                      The protocols left [`Absent`] aren't provided."
+                .to_string(),
         };
-        let entries = shape.comline2.then(|| {
+        let entries = shape.negotiates.then(|| {
             let entries = self.provided.iter().zip(&self.generics).map(|(p, g)| format!("<{g} as {}>::ENTRY", slot_of(p)));
             quote! {
                 $['\n']
                 $(render_docs(Some("The Hello entries of the protocols given.")))
                 #[doc(hidden)]
-                pub fn entries(&self) -> Vec<$(c2("ProtocolEntry"))<'static>> {
+                pub fn entries(&self) -> Vec<$(per_protocol("ProtocolEntry"))<'static>> {
                     [$(for entry in entries join (, ) => $entry)].into_iter().flatten().collect()
                 }
             }
@@ -269,7 +273,7 @@ impl<'p> Side<'p> {
             }
 
             impl<$(self.bounds())> $ty<$(&generics)> {
-                $(render_docs(Some(provide_docs)))
+                $(render_docs(Some(&provide_docs)))
                 pub fn provide_on<T: $(shape.transport())>(self, conn: &mut Connection<T>) -> Result<(), $(runtime_error())> {
                     $(for (p, field) in self.provided.iter().zip(&fields) => $(slot_of(p))::provide(self.$field, conn)?;$['\r'])
                     Ok(())

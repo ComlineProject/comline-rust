@@ -80,12 +80,12 @@ fn signature(shape: &Shape, name: &str, side: &Option<Side>, ret: rust::Tokens) 
 
 
 /// Open the connection, provide what `side` gives on it, and hand it back.
-/// `called`: what the other side provides, which this end lists in its
-/// `comline@2` Hello to call.
+/// `called`: what the other side provides, which this end lists to call
+/// when its handshake compares schemas per protocol.
 fn body(shape: &Shape, side: &Option<Side>, open: &str, called: &[Provided]) -> rust::Tokens {
     let provide = side.is_some().then(|| quote!(services.provide_on(&mut conn)?;));
 
-    if !shape.comline2 {
+    if !shape.negotiates {
         return match side {
             Some(_) => quote! {
                 let mut conn = $open;
@@ -105,8 +105,13 @@ fn body(shape: &Shape, side: &Option<Side>, open: &str, called: &[Provided]) -> 
     let binding = if shape.asynchronous && side.is_none() { "conn" } else { "mut conn" };
     // What the handshake agreed goes with the connection, where senders
     // check each call against it.
+    // The runtime's own trait reads it, whichever handshake this is.
+    let agreed = match shape.asynchronous {
+        true => "comline_runtime::handshake::AsyncHandshake::agreed",
+        false => "comline_runtime::handshake::Handshake::agreed",
+    };
     let negotiation = quote! {
-        Negotiation { negotiated: handshake.negotiated().cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")), unavailable: None }
+        Negotiation { negotiated: $agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")), unavailable: None }
     };
     let keep = match shape.asynchronous {
         true => quote!($(shape.peer())::extensions(&conn.handle()).insert($negotiation);),
@@ -114,7 +119,7 @@ fn body(shape: &Shape, side: &Option<Side>, open: &str, called: &[Provided]) -> 
     };
 
     quote! {
-        let mut handshake = handshake($provided, &[$called]);
+        let mut handshake = handshake($provided, &[$called])?;
         let $binding = $open;
         $keep
         $provide
@@ -131,8 +136,9 @@ fn open(shape: &Shape, side: &str) -> String {
     let awaited = if shape.asynchronous { ".await" } else { "" };
     let framing = shape.framing.path();
 
-    if shape.comline2 {
-        // `handshake`, set up by the caller: its outcome is kept.
+    if shape.negotiates {
+        // `handshake`, built by the caller from what it lists: its outcome
+        // is kept.
         return format!("{conn}::{side}_with(transport, {value}, {framing}, &mut handshake, CONNECTION_IR_HASH){awaited}?");
     }
 

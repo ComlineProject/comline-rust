@@ -160,7 +160,7 @@ fn render_methods(fcx: &FileContext, protocol: &Protocol, reach: Reach) -> rust:
 
 
 /// A method for `f`: send the call, and decode what answers it. `check` runs
-/// first, under `comline@2`.
+/// first, when the handshake compares schemas per protocol.
 fn render_method(fcx: &FileContext, f: &Function, reach: Reach, check: Option<rust::Tokens>) -> rust::Tokens {
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");

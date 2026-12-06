@@ -13,8 +13,8 @@
 //!
 //! The names still compared are core's own defaults and sentinels, which no
 //! profile describes: the implicit framing, which the runtime's types
-//! default to, and the handshakes whose generated API is their own
-//! (`comline@1`'s constructors, `none`, `comline@2`'s Hello).
+//! default to, `comline@1` (the runtime's own constructors run it), and
+//! `none`, which is no handshake at all.
 
 //
 use comline_codegen::{encodings, facts, protocol::EncodingMapping};
@@ -114,6 +114,14 @@ impl<'r> Encoding<'r> {
     /// so its protocols need the package's facts.
     pub fn calls_by_id(&self) -> bool {
         facts::calls_by_id(self.encodings, self.name)
+    }
+
+    /// A handshake that compares schemas per protocol
+    /// (`schema_comparison = per_protocol`, as `comline@2` does): the package
+    /// builds it from the protocols each end provides and calls, and senders
+    /// check each call against what it agreed.
+    pub fn compares_per_protocol(&self) -> bool {
+        encodings::compares_per_protocol(self.encodings, self.name)
     }
 
     /// Whether it's core's default framing, which the runtime's connection

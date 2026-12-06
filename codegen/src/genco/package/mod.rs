@@ -2,8 +2,8 @@
 //! defines (its body), and what that means for the files beside it.
 
 //
-mod comline2;
 mod connect;
+mod negotiation;
 mod services;
 
 //
@@ -14,7 +14,6 @@ use crate::genco::{context::Context, encodings::{self, Encoding}, imports, schem
 use crate::ident::ident;
 
 //
-use comline_codegen::facts::HANDSHAKE_COMLINE2;
 use comline_codegen::naming::{pascal, screaming_snake};
 use comline_codegen::{connections, facts, GenerateRequest};
 use comline_core::schema::idl::annotations::HANDSHAKE_NONE;
@@ -76,10 +75,9 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
     let mut reserved: Vec<String> = ["Format", "Connection", "RuntimeError", shape.transport_name()]
         .map(String::from)
         .to_vec();
-    if shape.comline2 {
+    if shape.negotiates {
         reserved.extend(
-            [shape.peer_name(), "Reason", "Negotiated", "Comline2Handshake", "c2", "Negotiation", "Unavailable"]
-                .map(String::from),
+            [shape.peer_name(), "Reason", "Handshake", "per_protocol", "Negotiation", "Unavailable"].map(String::from),
         );
     }
     if shape.typed {
@@ -118,9 +116,9 @@ pub fn render(ctx: &Context, package: &Package) -> Result<RenderedPackage> {
 
     let mut body = rust::Tokens::new();
     body.append(render_connection_types(ctx, &shape));
-    if shape.comline2 {
+    if shape.negotiates {
         body.line();
-        body.append(comline2::render_items(req, package, &shape)?);
+        body.append(negotiation::render_items(req, package, &shape)?);
     }
     body.line();
     body.append(services::render_absent(package, &shape));
@@ -147,8 +145,11 @@ struct Shape<'r> {
     /// `@handshake = "none"`.
     unverified: bool,
     
-    /// `comline@2`, whose generated API is its own.
-    comline2: bool,
+    /// The handshake compares schemas per protocol (`comline@2`): each end
+    /// lists the protocols it provides and calls, and the module builds the
+    /// handshake from them and checks calls against what it agreed
+    /// ([`negotiation`]).
+    negotiates: bool,
 
     framing: Encoding<'r>,
     
@@ -175,7 +176,7 @@ impl<'r> Shape<'r> {
             asynchronous: req.async_api,
             typed: !framing.is_default_framing(),
             unverified,
-            comline2: connection.handshake == HANDSHAKE_COMLINE2,
+            negotiates: !unverified && Encoding::of(&req.encodings, &connection.handshake).compares_per_protocol(),
             framing,
             handshake: (!unverified).then(|| Encoding::of(&req.encodings, &connection.handshake)),
             format,
@@ -228,9 +229,11 @@ fn runtime_error() -> rust::Import {
     rust::import("comline_runtime::contract", "RuntimeError")
 }
 
-/// An item of the runtime's `comline@2` handshake, as `c2::name`.
-fn c2(name: &str) -> rust::Import {
-    rust::import("comline_runtime::handshake::comline2", name).with_module_alias("c2")
+/// An item every per-protocol handshake shares in the runtime, as
+/// `per_protocol::name`: the module is imported rather than its items, so
+/// none of them takes a name at the crate root.
+fn per_protocol(name: &str) -> rust::Import {
+    rust::import("comline_runtime::handshake::per_protocol", name).qualified()
 }
 
 
@@ -278,6 +281,13 @@ fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
                 "The framing the package's connection runs on (`{}`).", shape.framing.name
             ))))
             pub type Framing = $(shape.framing.path());
+        })
+        $(if let Some(handshake) = shape.handshake.as_ref().filter(|_| shape.negotiates) {
+            $['\n']
+            $(schema::render_docs(Some(&format!(
+                "The handshake the package's connection runs (`{}`), which [`handshake`] builds.", handshake.name
+            ))))
+            pub type Handshake = $(handshake.path());
         })
 
         $connection
@@ -345,10 +355,13 @@ fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens 
         "- To provide only some of a side's protocols, start from {} and add each with its `with_` method, or write \
          [`Absent`] in the fields left out. {}",
         subset.join(" or "),
-        match shape.comline2 {
-            true => "The `comline@2` Hello then lists what is provided and every protocol of the other side this end \
-                     calls, and a protocol it doesn't list isn't on the connection.",
-            false => "The connection then has a dispatcher for those only.",
+        match shape.negotiates {
+            true => format!(
+                "The `{}` handshake then lists what is provided and every protocol of the other side this end \
+                 calls, and a protocol it doesn't list isn't on the connection.",
+                connection.handshake
+            ),
+            false => "The connection then has a dispatcher for those only.".to_string(),
         }
     ));
 
