@@ -57,6 +57,7 @@ pub fn method_ident(name: &str) -> String {
 /// `#[serde(rename = "…")]` for a field or variant whose identifier
 /// ([`ident`]) isn't its wire name to serde, indented by `indent`; empty
 /// otherwise.
+#[cfg(feature = "existing")]
 pub fn serde_rename(name: &str, indent: &str) -> String {
     if NOT_RAW.contains(&name) {
         format!("{indent}#[serde(rename = \"{name}\")]\n")
@@ -85,6 +86,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "existing")]
     fn only_the_underscored_ones_need_a_rename() {
         assert_eq!(serde_rename("match", "    "), "");
         assert_eq!(

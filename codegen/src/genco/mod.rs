@@ -15,7 +15,8 @@ pub mod types;
 pub mod ident;
 pub mod bounds;
 
-#[cfg(test)]
+// Against the existing generator, so only when that one is built too.
+#[cfg(all(test, feature = "existing"))]
 mod compare;
 
 //

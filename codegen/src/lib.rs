@@ -10,14 +10,25 @@
 //! See `design/generation.md`.
 
 // Relative modules
-mod bounds;
-mod generator;
 mod ident;
 mod message;
-mod names;
-mod validate;
-mod genco;
 mod deps_pin;
+
+// The two generators on trial (generation#162), each behind its feature so
+// either can be built and measured alone.
+#[cfg(feature = "existing")]
+mod bounds;
+#[cfg(feature = "existing")]
+mod generator;
+#[cfg(feature = "existing")]
+mod names;
+#[cfg(feature = "existing")]
+mod validate;
+#[cfg(feature = "genco")]
+mod genco;
+
+#[cfg(not(any(feature = "existing", feature = "genco")))]
+compile_error!("enable a generator: the `existing` feature, `genco`, or both");
 
 // Re-exports
 pub use deps_pin::STD_REV;
@@ -103,13 +114,37 @@ pub const DOCS: DocsTable = &[(
     "https://comlineproject.github.io/docs/languages/rust/connections/#when-theyre-generated",
 )];
 
-/// Generate Rust for `req`. With `COMLINE_RUST_GENCO` set, the genco port
-/// (generation#162) generates in place of the existing generator, so the
-/// whole test suite can run against it.
+/// Generate Rust for `req`.
+///
+/// With both generators built (the default), the existing one generates,
+/// unless `COMLINE_RUST_GENCO` is set, which hands over to the genco port
+/// (generation#162) so the whole test suite can run against it. With only
+/// one built, that one generates.
 pub fn generate_rust(req: &comline_codegen::GenerateRequest) -> eyre::Result<Vec<comline_codegen::GeneratedFile>> {
-    match std::env::var_os("COMLINE_RUST_GENCO") {
+    #[cfg(all(feature = "existing", feature = "genco"))]
+    return match std::env::var_os("COMLINE_RUST_GENCO") {
         Some(_) => genco::generate(req),
         None => generator::generate_rust(req),
+    };
+    #[cfg(all(feature = "existing", not(feature = "genco")))]
+    return generator::generate_rust(req);
+    #[cfg(all(feature = "genco", not(feature = "existing")))]
+    return genco::generate(req);
+}
+
+/// Each generator by name, for the measurements of generation#162
+/// (`examples/measure.rs`). Not part of the API.
+#[doc(hidden)]
+#[cfg(all(feature = "existing", feature = "genco"))]
+pub mod trial {
+    use comline_codegen::{GenerateRequest, GeneratedFile};
+
+    pub fn existing(req: &GenerateRequest) -> eyre::Result<Vec<GeneratedFile>> {
+        crate::generator::generate_rust(req)
+    }
+
+    pub fn genco(req: &GenerateRequest) -> eyre::Result<Vec<GeneratedFile>> {
+        crate::genco::generate(req)
     }
 }
 

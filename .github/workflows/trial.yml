@@ -1,0 +1,50 @@
+name: Generator trial measurements
+
+# The measurements generation#162 decides between the existing generator and
+# the genco port on: time and memory (`codegen/examples/measure.rs`), lines
+# of code, dependencies, build time and the WASI module's size
+# (`codegen/trial-metrics.sh`). Both tables go to the run's summary.
+on:
+  push:
+    branches: [feat/genco-162]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  measure:
+    name: Measure both generators
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # Stable 1.99.1 with both wasm targets, as the wasip1 job builds with.
+    container: ghcr.io/comlineproject/ci-wasm@sha256:badd6af13cee6c459c9284de8ef0ef4a1667ed7e35582f87d1afb08f3c30fd8f
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Time and memory
+        run: |
+          {
+            echo "## Time and memory"
+            echo
+            cargo run --quiet --release -p comline-codegen-rust --example measure
+            echo
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Code, dependencies, build time and size
+        run: |
+          {
+            echo "## Code, dependencies, build time and size"
+            echo
+            codegen/trial-metrics.sh
+          } | tee -a "$GITHUB_STEP_SUMMARY"

@@ -13,18 +13,25 @@ comline-codegen = { git = "https://github.com/ComlineProject/generation", rev = 
 comline-core = { git = "https://github.com/ComlineProject/core", rev = "0deae6b3c84cddbef9565b8413fe82446e5b5cbd", default-features = false }
 
 eyre = "0.6.8"
-genco = "0.20.2"
-indoc = "2.0.8"
-pretty_assertions = "1.4.1"
-toml_edit = "0.25.21"
+genco = { version = "0.20.2", optional = true }
+toml_edit = { version = "0.25.21", optional = true }
 
 # Gated (G2c — FFI / dylib): abi_stable, cbindgen, toml_edit, glob, heck.
+
+[features]
+# The two generators on trial (generation#162). Both are built by default;
+# build one alone (`--no-default-features --features genco`) to measure it.
+default = ["existing", "genco"]
+existing = []
+genco = ["dep:genco", "dep:toml_edit"]
 
 [[bin]]
 name = "comline-gen-rust"
 path = "src/bin/comline-gen-rust.rs"
 
 [dev-dependencies]
+pretty_assertions = "1.4.1"
+indoc = "2.0.8"
 # The conformance corpus and the harness that runs this generator over it
 # (`tests/conformance.rs`, against `tests/golden/`): every fixture is a whole
 # package. Same generation rev as `comline-codegen` above, so the corpus and
