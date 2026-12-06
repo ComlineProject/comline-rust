@@ -75,33 +75,33 @@ CONNECTION_IR_HASH = 0x6fc29e1014b9b9c8
 == external_std (code)
 == external_std (lib)
 == validators (code)
-conformance.rs: IR_HASH = 0xeab4408b940579fb
+conformance.rs: IR_HASH = 0x8ff90f3074de9340
 conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(0, "rename"
-CONNECTION_IR_HASH = 0xf9d255a977b3b030
+CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
 == validators (lib)
-src/conformance.rs: IR_HASH = 0xeab4408b940579fb
+src/conformance.rs: IR_HASH = 0x8ff90f3074de9340
 src/conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "rename"
-CONNECTION_IR_HASH = 0xf9d255a977b3b030
+CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
 == validators_on_decode (code)
-conformance.rs: IR_HASH = 0xeab4408b940579fb
+conformance.rs: IR_HASH = 0x8ff90f3074de9340
 conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(0, "rename"
-CONNECTION_IR_HASH = 0xf9d255a977b3b030
+CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
 == validators_on_decode (lib)
-src/conformance.rs: IR_HASH = 0xeab4408b940579fb
+src/conformance.rs: IR_HASH = 0x8ff90f3074de9340
 src/conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "rename"
-CONNECTION_IR_HASH = 0xf9d255a977b3b030
+CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
 == framing_jsonrpc (code)
 conformance.rs: IR_HASH = 0x1a95418a1177cd91
 conformance.rs: const RPC_CALLS: &[&str] = &["ping"];
