@@ -15,10 +15,6 @@ pub mod types;
 pub mod ident;
 pub mod bounds;
 
-// Against the existing generator, so only when that one is built too.
-#[cfg(all(test, feature = "existing"))]
-mod compare;
-
 //
 use std::collections::BTreeSet;
 

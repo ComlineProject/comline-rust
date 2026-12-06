@@ -105,7 +105,7 @@ fn main() -> eyre::Result<()> {
     Ok(())
 }
 
-/// Whether `generator.rs`'s `STD_REV` points at a commit older than the
+/// Whether `deps_pin.rs`'s `STD_REV` points at a commit older than the
 /// `std-extra/` sitting beside it.
 ///
 /// Checking the *contents* is only half the guarantee. Every consumer
@@ -144,7 +144,7 @@ fn stale_pin() -> eyre::Result<bool> {
     eprintln!(
         "STD_REV ({STD_REV}) predates changes to std-extra/ - every `lib`-mode \
          consumer would link the old std.\n\
-         Merge this, then repoint STD_REV in codegen/src/generator.rs at the \
+         Merge this, then repoint STD_REV in codegen/src/deps_pin.rs at the \
          merge commit."
     );
     Ok(true)

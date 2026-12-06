@@ -13,23 +13,7 @@
 mod ident;
 mod message;
 mod deps_pin;
-
-// genco generates (generation#162 chose it). The existing generator is still
-// built beside it for the trial's comparison and measurements until it is
-// deleted (comline-rust#157).
-#[cfg(feature = "existing")]
-mod bounds;
-#[cfg(feature = "existing")]
-mod generator;
-#[cfg(feature = "existing")]
-mod names;
-#[cfg(feature = "existing")]
-mod validate;
-#[cfg(feature = "genco")]
 mod genco;
-
-#[cfg(not(any(feature = "existing", feature = "genco")))]
-compile_error!("enable a generator: the `existing` feature, `genco`, or both");
 
 // Re-exports
 pub use deps_pin::STD_REV;
@@ -116,30 +100,8 @@ pub const DOCS: DocsTable = &[(
 )];
 
 /// Generate Rust for `req`.
-///
-/// The genco port generates (generation#162 chose it). The existing
-/// generator generates only in a build without `genco`.
 pub fn generate_rust(req: &comline_codegen::GenerateRequest) -> eyre::Result<Vec<comline_codegen::GeneratedFile>> {
-    #[cfg(feature = "genco")]
-    return genco::generate(req);
-    #[cfg(not(feature = "genco"))]
-    return generator::generate_rust(req);
-}
-
-/// Each generator by name, for the measurements of generation#162
-/// (`examples/measure.rs`). Not part of the API.
-#[doc(hidden)]
-#[cfg(all(feature = "existing", feature = "genco"))]
-pub mod trial {
-    use comline_codegen::{GenerateRequest, GeneratedFile};
-
-    pub fn existing(req: &GenerateRequest) -> eyre::Result<Vec<GeneratedFile>> {
-        crate::generator::generate_rust(req)
-    }
-
-    pub fn genco(req: &GenerateRequest) -> eyre::Result<Vec<GeneratedFile>> {
-        crate::genco::generate(req)
-    }
+    genco::generate(req)
 }
 
 /// Contribute the Rust generator to a CLI's [`Registry`](comline_codegen::Registry).

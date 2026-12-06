@@ -13,18 +13,10 @@ comline-codegen = { git = "https://github.com/ComlineProject/generation", rev = 
 comline-core = { git = "https://github.com/ComlineProject/core", rev = "0deae6b3c84cddbef9565b8413fe82446e5b5cbd", default-features = false }
 
 eyre = "0.6.8"
-genco = { version = "0.20.2", optional = true }
-toml_edit = { version = "0.25.21", optional = true }
+genco = "0.20.2"
+toml_edit = "0.25.21"
 
-# Gated (G2c — FFI / dylib): abi_stable, cbindgen, toml_edit, glob, heck.
-
-[features]
-# genco generates (generation#162 chose it). `existing` still builds the old
-# generator beside it, for the trial's comparison and measurements, until it
-# is deleted (comline-rust#157).
-default = ["existing", "genco"]
-existing = []
-genco = ["dep:genco", "dep:toml_edit"]
+# Gated (G2c — FFI / dylib): abi_stable, cbindgen, glob, heck.
 
 [[bin]]
 name = "comline-gen-rust"
