@@ -18,7 +18,7 @@ pub type Format = comline_runtime::format::Packed;
 
 /// Digest of every schema in the package — what a connection's handshake
 /// checks, so both ends agree on each protocol's number.
-pub const CONNECTION_IR_HASH: u64 = 0xf9d255a977b3b030;
+pub const CONNECTION_IR_HASH: u64 = 0x6e461c1558d7a5ee;
 
 /// The package's connection over the transport `T`: what [`accept`] and [`connect`]
 /// return, written `Connection<Tcp>`: [`Format`] over the default framing.

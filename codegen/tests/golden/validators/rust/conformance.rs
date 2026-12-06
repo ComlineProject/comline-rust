@@ -10,7 +10,7 @@ use comline_runtime::transport::Transport;
 
 /// Canonical digest of the frozen IR this file was generated from — the
 /// two ends of a connection must agree on it, and the handshake checks.
-pub const IR_HASH: u64 = 0xeab4408b940579fb;
+pub const IR_HASH: u64 = 0x8ff90f3074de9340;
 
 #[doc(hidden)]
 pub use crate::connection::{CONNECTION_IR_HASH, Format};
