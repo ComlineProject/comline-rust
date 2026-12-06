@@ -348,8 +348,11 @@ pub fn render_helpers(fcx: &FileContext) -> rust::Tokens {
 /// without serde's derive, which goes on `__<Name>Depth` as a `remote`
 /// definition holding `fields` (with their serde attributes) instead, and
 /// the struct's own `Serialize` and `Deserialize` count the nesting around
-/// it.
-pub fn render_depth(fcx: &FileContext, name: &str, max: u64, fields: rust::Tokens) -> rust::Tokens {
+/// it. `validate` is the check a decoded value runs when `validate_on_decode`
+/// is on ([`render_validate_call`](crate::genco::validation::render_validate_call)).
+pub fn render_depth(
+    fcx: &FileContext, name: &str, max: u64, fields: rust::Tokens, validate: Option<rust::Tokens>,
+) -> rust::Tokens {
     fcx.needs.borrow_mut().runtime = true;
 
     let def = format!("__{name}Depth");
@@ -397,7 +400,14 @@ pub fn render_depth(fcx: &FileContext, name: &str, max: u64, fields: rust::Token
                 $(&def)::depth(|d| d.enter()).map_err($RT::de_error)?;
                 let r = $(&def)::deserialize(d);
                 $(&def)::depth(|d| d.leave());
-                r
+                $(match validate {
+                    Some(call) => {
+                        let value = r?;
+                        $call.map_err(serde::de::Error::custom)?;
+                        $(fcx.mark("Ok"))(value)
+                    },
+                    None => r,
+                })
             }
         }
     }
