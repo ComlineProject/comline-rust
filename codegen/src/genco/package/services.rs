@@ -79,7 +79,7 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
         let path = protocol_path(p);
         let entry = entry_const(&p.namespace, &p.name);
         // A protocol the peer refused isn't registered: nothing will call
-        // it, and `provide` would fail. With no Hello there's nothing to
+        // it, and `provide` would fail. With no negotiation there's nothing to
         // check against.
         let refused = shape.negotiates.then(|| {
             let agreed = match shape.asynchronous {
@@ -103,7 +103,7 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
             #[doc(hidden)]
             pub trait $(&slot) {
                 $(if shape.negotiates {
-                    $(render_docs(Some("Its entry in the Hello, when something provides it.")))
+                    $(render_docs(Some("Its entry in the protocols the handshake lists, when something provides it.")))
                     const ENTRY: $(&entry_ty);
                 })
                 fn provide<T: $(&transport)>(self, conn: &mut Connection<T>) -> $(&result);
@@ -244,7 +244,7 @@ impl<'p> Side<'p> {
             let entries = self.provided.iter().zip(&self.generics).map(|(p, g)| format!("<{g} as {}>::ENTRY", slot_of(p)));
             quote! {
                 $['\n']
-                $(render_docs(Some("The Hello entries of the protocols given.")))
+                $(render_docs(Some("The handshake's entries for the protocols given.")))
                 #[doc(hidden)]
                 pub fn entries(&self) -> Vec<$(per_protocol("ProtocolEntry"))<'static>> {
                     [$(for entry in entries join (, ) => $entry)].into_iter().flatten().collect()

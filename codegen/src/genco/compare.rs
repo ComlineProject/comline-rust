@@ -95,6 +95,31 @@ const DIFFERS_ON_PURPOSE: &[(&str, &str, &str)] = &[
 ];
 
 
+/// Doc lines genco words differently on purpose, everywhere they appear: the
+/// existing generator's line, and genco's. The existing output is reworded
+/// before comparing, so the rest of a file is still held to match
+/// (comline-rust#157: generated text names no particular handshake).
+const REWORDED: &[(&str, &str)] = &[
+    (
+        "/// Fails with `RuntimeError::Unavailable` when the connection ran a `comline@2`",
+        "/// Fails with `RuntimeError::Unavailable` when the connection's handshake",
+    ),
+    (
+        "/// handshake that didn't accept this protocol: the Hello didn't list it, or the",
+        "/// negotiated its protocols and didn't accept this one: this end didn't list it,",
+    ),
+    (
+        "/// peer refused it. A connection opened without one accepts it.",
+        "/// or the peer refused it. A connection that didn't negotiate accepts it.",
+    ),
+];
+
+/// The existing generator's `contents` with [`REWORDED`] applied.
+fn reworded(contents: &str) -> String {
+    REWORDED.iter().fold(contents.to_string(), |text, (old, new)| text.replace(old, new))
+}
+
+
 /// What one fixture came to.
 enum Outcome {
     /// Both generated the same files.
@@ -206,9 +231,10 @@ fn compare(fx: &Fixture) -> Outcome {
     let contents = |files: &[GeneratedFile], path: &Path| {
         files.iter().find(|f| f.path == path).map(|f| normalized(path, &f.contents))
     };
+    let expected_contents = |path: &Path| contents(&expected, path).map(|text| reworded(&text));
     let differing: Vec<PathBuf> = paths
         .into_iter()
-        .filter(|path| contents(&expected, path) != contents(&actual, path))
+        .filter(|path| expected_contents(path) != contents(&actual, path))
         .map(Path::to_path_buf)
         .collect();
 

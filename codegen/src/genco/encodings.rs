@@ -12,15 +12,19 @@
 //!   `comline_codegen` (`encodings::names_calls`, `facts::calls_by_id`),
 //!   which `checks` and the dispatch arms read.
 //!
-//! The names still compared are core's own defaults and sentinels, which no
-//! profile describes: the implicit framing, which the runtime's types
-//! default to, `comline@1` (the runtime's own constructors run it), and
-//! `none`, which is no handshake at all.
+//! What the runtime's types do without being told is a fact of the runtime,
+//! not of any encoding: `Client` and `Server` default to one framing type,
+//! `Connection` to another, and the plain constructors run one handshake
+//! type. An encoding is left to those defaults when its mapped type is the
+//! one the runtime defaults to ([`Encoding::is_runtime_default_framing`],
+//! [`Encoding::is_runtime_default_handshake`]), whatever its name.
+//!
+//! The one name still compared is core's sentinel `none`, which is no
+//! handshake at all.
 
 //
 use comline_codegen::{encodings, protocol::EncodingMapping};
 use comline_core::encodings::{official, EncodingKind};
-use comline_core::schema::idl::annotations::{FRAMING_DATAGRAM, IMPLICIT_FRAMING};
 
 //
 use genco::prelude::*;
@@ -104,12 +108,36 @@ impl<'r> Encoding<'r> {
         encodings::compares_per_protocol(self.encodings, self.name)
     }
 
-    /// Whether it's core's default framing, which the runtime's connection
-    /// and client types default to: any other is passed explicitly.
-    pub fn is_default_framing(&self) -> bool {
-        self.name == IMPLICIT_FRAMING || self.name == FRAMING_DATAGRAM
+    /// Whether it maps to the framing type the runtime's types default to:
+    /// on a connection, `Connection`'s; otherwise `Client`'s and `Server`'s.
+    /// Any other framing is passed explicitly.
+    pub fn is_runtime_default_framing(&self, connection: bool) -> bool {
+        let default = match connection {
+            true => RUNTIME_CONNECTION_FRAMING,
+            false => RUNTIME_LOCKSTEP_FRAMING,
+        };
+        self.path().trim_start_matches("::") == default
+    }
+
+    /// Whether it maps to the handshake type the runtime's plain
+    /// constructors run. Any other handshake is passed to the `*_with` ones.
+    pub fn is_runtime_default_handshake(&self) -> bool {
+        self.path().trim_start_matches("::") == RUNTIME_HANDSHAKE
     }
 }
+
+
+/// The framing type `Client` and `Server` default to (`F = DatagramFraming`),
+/// at the runtime revision generated code pins (`RUNTIME_REV`).
+const RUNTIME_LOCKSTEP_FRAMING: &str = "comline_runtime::contract::DatagramFraming";
+
+/// The framing type `Connection` and `AsyncConnection` default to
+/// (`F = Datagram2Framing`).
+const RUNTIME_CONNECTION_FRAMING: &str = "comline_runtime::contract::Datagram2Framing";
+
+/// The handshake type the runtime's plain constructors (`Client::connect`,
+/// `Connection::accept`, ..) run.
+const RUNTIME_HANDSHAKE: &str = "comline_runtime::handshake::ComlineHandshake";
 
 
 /// The format a protocol on `framing` encodes its values with. A framing
@@ -144,7 +172,7 @@ mod tests {
 
     //
     use comline_codegen::facts;
-    use comline_core::schema::idl::annotations::{FORMAT_JSON, FORMAT_PACKED, FRAMING_JSONRPC, IMPLICIT_HANDSHAKE};
+    use comline_core::schema::idl::annotations::{FORMAT_JSON, FORMAT_PACKED, FRAMING_DATAGRAM, FRAMING_JSONRPC, IMPLICIT_FRAMING, IMPLICIT_HANDSHAKE};
 
 
     /// The official mappings, plus a declared framing and format writing
@@ -201,7 +229,8 @@ mod tests {
 
         assert_eq!(lines.grammar().as_deref(), Some("json"));
         assert_eq!(lines.kind(), Some(EncodingKind::Framing));
-        assert!(!lines.is_default_framing());
+        assert!(!lines.is_runtime_default_framing(false));
+        assert!(!lines.is_runtime_default_framing(true));
         assert!(!lines.compares_per_protocol());
         pretty_assertions::assert_eq!(
             quote!($(lines.ty())).to_file_string().unwrap(),
@@ -215,12 +244,17 @@ mod tests {
 
         let jsonrpc = Encoding::of(&encodings, FRAMING_JSONRPC);
         assert_eq!(jsonrpc.grammar().as_deref(), Some("json"));
-        assert!(!jsonrpc.is_default_framing());
+        assert!(!jsonrpc.is_runtime_default_framing(false));
 
         let datagram3 = Encoding::of(&encodings, facts::FRAMING_DATAGRAM3);
         assert_eq!(datagram3.grammar(), None);
 
-        assert!(Encoding::of(&encodings, IMPLICIT_FRAMING).is_default_framing());
+        // Each kind of runtime type has its own default framing.
+        let (datagram1, datagram2) = (Encoding::of(&encodings, FRAMING_DATAGRAM), Encoding::of(&encodings, IMPLICIT_FRAMING));
+        assert!(datagram1.is_runtime_default_framing(false) && !datagram1.is_runtime_default_framing(true));
+        assert!(datagram2.is_runtime_default_framing(true) && !datagram2.is_runtime_default_framing(false));
+        assert!(Encoding::of(&encodings, IMPLICIT_HANDSHAKE).is_runtime_default_handshake());
+        assert!(!Encoding::of(&encodings, facts::HANDSHAKE_COMLINE2).is_runtime_default_handshake());
 
         let json = Encoding::of(&encodings, FORMAT_JSON);
         assert_eq!(json.kind(), Some(EncodingKind::Format));

@@ -190,7 +190,7 @@ impl<'r> Shape<'r> {
 
         Self {
             asynchronous: req.async_api,
-            typed: !framing.is_default_framing(),
+            typed: !framing.is_runtime_default_framing(true),
             unverified,
             negotiates: !unverified && Encoding::of(&req.encodings, &connection.handshake).compares_per_protocol(),
             framing,

@@ -184,7 +184,7 @@ pub fn render_items(req: &GenerateRequest, package: &Package, shape: &Shape) -> 
 
         $(render_docs(Some(
             "The protocols that connected although the handshake found something to\n\
-             warn about (under `comline@2`, a wire shape differing at the same version), by path."
+             warn about, by path."
         )))
         pub fn warnings<P: $(&peer)>(peer: $(&reach)) -> Vec<&'static str> {
             let extensions = peer.extensions();

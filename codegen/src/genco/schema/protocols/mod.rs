@@ -28,7 +28,6 @@ use functions::Function;
 
 //
 use comline_codegen::{connections, facts};
-use comline_core::schema::idl::annotations::IMPLICIT_HANDSHAKE;
 use comline_core::schema::ir::frozen::unit::{FrozenUnit, Guarantee};
 use comline_core::schema::ir::frozen::unit_items;
 use comline_core::schema::ir::unverified;
@@ -56,7 +55,7 @@ pub struct Protocol<'c, 'r> {
     pub asynchronous: bool,
     /// `@handshake = "none"`: nothing checks the peer.
     pub no_handshake: bool,
-    /// A handshake neither `comline@1` nor `none`, run by its mapped type.
+    /// A handshake other than the one the runtime's constructors run, and not `none`: run by its mapped type.
     pub custom_handshake: Option<Encoding<'r>>,
 
     /// What an `@unverified` protocol gives up, for its dispatcher's and
@@ -114,7 +113,7 @@ impl<'c, 'r> Protocol<'c, 'r> {
             connection,
             asynchronous: connection && req.async_api,
             no_handshake: handshake.is_none(),
-            custom_handshake: handshake.filter(|h| h.name != IMPLICIT_HANDSHAKE),
+            custom_handshake: handshake.filter(|h| !h.is_runtime_default_handshake()),
             unverified: render_unverified_docs(parameters),
             number: addressing.as_ref().map_or(0, |a| a.protocol),
             by_id: addressing.as_ref().is_some_and(|a| a.by_id),
@@ -183,10 +182,10 @@ impl<'c, 'r> Protocol<'c, 'r> {
         })
     }
 
-    /// Whether the framing is passed explicitly: anything but core's
-    /// default, which the runtime's types default to.
+    /// Whether the framing is passed explicitly: anything but the framing
+    /// the runtime's types default to on this kind of protocol.
     pub fn explicit_framing(&self) -> bool {
-        !self.framing.is_default_framing()
+        !self.framing.is_runtime_default_framing(self.connection)
     }
 
     /// What its helpers encode with: a format writing its framing's grammar

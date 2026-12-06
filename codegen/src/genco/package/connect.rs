@@ -17,7 +17,6 @@ use crate::genco::schema::render_docs;
 
 //
 use comline_codegen::connections::Provided;
-use comline_core::schema::idl::annotations::IMPLICIT_HANDSHAKE;
 
 //
 use genco::prelude::*;
@@ -152,10 +151,10 @@ fn open(shape: &Shape, side: &str) -> String {
         return format!("{conn}::{side}_with(transport, {value}, {framing}, &mut handshake, CONNECTION_IR_HASH){awaited}?");
     }
 
-    // A handshake that's neither `comline@1` nor `none` runs through
+    // A handshake other than the one the runtime's constructors run (and not `none`) runs through
     // `accept_with` / `connect_with` whatever the framing is.
     let handshake = shape.handshake.as_ref().map(|h| h.path());
-    let custom = shape.handshake.as_ref().filter(|h| h.name != IMPLICIT_HANDSHAKE).map(|h| h.path());
+    let custom = shape.handshake.as_ref().filter(|h| !h.is_runtime_default_handshake()).map(|h| h.path());
 
     match (shape.typed, shape.unverified, shape.asynchronous) {
         (false, false, _) => match custom {

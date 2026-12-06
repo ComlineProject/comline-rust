@@ -110,9 +110,9 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
 
 /// What a dispatcher's `provide_on` documents about its `Result`: the same on
 /// every connection, blocking or async.
-const PROVIDE_ERRORS: &str = "Fails with `RuntimeError::Unavailable` when the connection ran a `comline@2`\n\
-    handshake that didn't accept this protocol: the Hello didn't list it, or the\n\
-    peer refused it. A connection opened without one accepts it.";
+const PROVIDE_ERRORS: &str = "Fails with `RuntimeError::Unavailable` when the connection's handshake\n\
+    negotiated its protocols and didn't accept this one: this end didn't list it,\n\
+    or the peer refused it. A connection that didn't negotiate accepts it.";
 
 
 /// A blocking protocol's dispatcher on a connection: `<Proto>Dispatcher`,
