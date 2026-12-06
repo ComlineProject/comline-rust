@@ -33,7 +33,8 @@ use comline_core::schema::idl::annotations::DEFAULT_FORMAT;
 
 
 
-/// The fixtures the port covers: each comes out of both generators the same.
+/// The fixtures the port covers: each comes out of both generators the
+/// same, or both refuse it.
 const PORTED: &[&str] = &[
     "primitives",
     "optional_and_arrays",
@@ -48,6 +49,8 @@ const PORTED: &[&str] = &[
     "external_std",
     "bounds",
     "chars",
+    "unions",
+    "large_fixed_arrays_nested",
 ];
 
 
@@ -61,8 +64,10 @@ enum Outcome {
     Failed(String),
     /// The genco generator panicked (a `todo!()`, most likely).
     Panicked(String),
-    /// The existing generator refuses it, so there's nothing to compare.
+    /// Both refuse it, so there's nothing to compare.
     Refused,
+    /// The existing generator refuses it and the genco one doesn't.
+    NotRefused,
 }
 
 impl fmt::Display for Outcome {
@@ -76,6 +81,7 @@ impl fmt::Display for Outcome {
             Outcome::Failed(error) => write!(f, "failed: {error}"),
             Outcome::Panicked(message) => write!(f, "panicked: {message}"),
             Outcome::Refused => write!(f, "refused by both"),
+            Outcome::NotRefused => write!(f, "refused by the existing generator only"),
         }
     }
 }
@@ -91,8 +97,8 @@ fn genco_generates_what_the_existing_generator_does() {
         let ported = PORTED.contains(&fx.name);
         match (&outcome, ported) {
             (Outcome::Same | Outcome::Refused, true) => {},
-            (Outcome::Same, false) => {
-                failures.push(format!("{}: comes out the same now - add it to PORTED", fx.name))
+            (Outcome::Same | Outcome::Refused, false) => {
+                failures.push(format!("{}: {outcome} now - add it to PORTED", fx.name))
             },
             (_, true) => failures.push(format!("{}: {outcome}", fx.name)),
             (_, false) => {},
@@ -113,14 +119,16 @@ fn genco_generates_what_the_existing_generator_does() {
 /// Runs `fx` through both generators, writes both outputs, and compares them.
 fn compare(fx: &Fixture) -> Outcome {
     let req = request(fx);
-    let Ok(expected) = generate_rust(&req) else { return Outcome::Refused };
-    write_out(fx.name, "rust", &expected);
-
+    let expected = generate_rust(&req).ok();
     let actual = match catch_unwind(AssertUnwindSafe(|| super::generate(&req))) {
         Ok(Ok(files)) => files,
+        Ok(Err(_)) if expected.is_none() => return Outcome::Refused,
         Ok(Err(error)) => return Outcome::Failed(error.to_string()),
         Err(panic) => return Outcome::Panicked(panic_message(panic)),
     };
+    let Some(expected) = expected else { return Outcome::NotRefused };
+
+    write_out(fx.name, "rust", &expected);
     write_out(fx.name, "genco", &actual);
 
     let mut paths: Vec<&Path> = expected.iter().chain(&actual).map(|f| f.path.as_path()).collect();

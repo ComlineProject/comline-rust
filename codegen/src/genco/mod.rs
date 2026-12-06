@@ -4,6 +4,7 @@
 pub mod context;
 pub mod encodings;
 pub mod checks;
+pub mod derived;
 pub mod layout;
 pub mod package;
 pub mod schema;

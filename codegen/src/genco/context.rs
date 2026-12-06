@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 
 //
 use crate::genco::{
-    bounds::Helpers, encodings::{self, Encoding}, imports, package::{self, Package}, Needs, PACKAGE_MODULE
+    bounds::Helpers, derived::derived_names, encodings::{self, Encoding}, imports, package::{self, Package}, Needs, PACKAGE_MODULE
 };
 use crate::ident::ident;
 
@@ -146,10 +146,9 @@ pub struct FileContext<'c, 'r> {
     pub namespace: &'c str,
     pub units: &'c [FrozenUnit],
 
-    /// Names the schema declares, which a name the file reaches for
-    /// ([`FileContext::mark`]) is written in full beside.
-    // TODO: and the names the generator derives from them (a protocol's
-    //  `Dispatcher`, `Client`, ..), once protocols are ported.
+    /// Names the schema declares and the generator derives from them (a
+    /// protocol's `Dispatcher`, `Client`, ..), which a name the file reaches
+    /// for ([`FileContext::mark`]) is written in full beside.
     pub taken: HashSet<String>,
 
     /// Where each name the schema imports from another is written from, by
@@ -174,7 +173,10 @@ impl<'c, 'r> FileContext<'c, 'r> {
             ctx,
             namespace,
             units,
-            taken: declared_names(units),
+            taken: declared_names(units)
+                .into_iter()
+                .chain(derived_names(ctx.req, units).into_iter().map(|derived| derived.name))
+                .collect(),
             imports: imports::schema_imports(units, &ctx.req.schemas, ctx.req.external_std),
             errors: error_names(units)
                 .into_iter()
