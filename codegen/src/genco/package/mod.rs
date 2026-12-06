@@ -37,9 +37,6 @@ pub struct Package {
     pub server: Vec<connections::Provided>,
     pub client: Vec<connections::Provided>,
 
-    /// The `Provide*` trait for each protocol, deduped, in order.
-    pub slots: Vec<String>,
-
     /// The protocols `Services` / `ClientServices` provide: their dispatchers
     /// are the package module's, not their schema file's.
     pub covered: HashSet<(String, String)>,
@@ -94,7 +91,7 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
 
     let covered = server.iter().chain(&client).map(|p| (p.namespace.clone(), p.name.clone())).collect();
 
-    Some(Package { connection, server, client, slots, covered, reserved })
+    Some(Package { connection, server, client, covered, reserved })
 }
 
 

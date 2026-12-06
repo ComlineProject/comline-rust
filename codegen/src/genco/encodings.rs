@@ -6,10 +6,11 @@
 //!   reached the same way an official one's is.
 //! - **What it does** is a fact of its profile: an official encoding's from
 //!   core, a declared one's as its declaration froze them, carried on its
-//!   mapping. A renderer asks for the fact ([`Encoding::fact`],
-//!   [`Encoding::grammar`], [`Encoding::names_calls`],
-//!   [`Encoding::calls_by_id`]), never whether the name is `jsonrpc` or
-//!   `datagram@3`.
+//!   mapping. A renderer asks for the fact ([`Encoding::grammar`],
+//!   [`Encoding::compares_per_protocol`]), never whether the name is
+//!   `jsonrpc` or `datagram@3`. How calls are addressed is decided in
+//!   `comline_codegen` (`encodings::names_calls`, `facts::calls_by_id`),
+//!   which `checks` and the dispatch arms read.
 //!
 //! The names still compared are core's own defaults and sentinels, which no
 //! profile describes: the implicit framing, which the runtime's types
@@ -17,7 +18,7 @@
 //! `none`, which is no handshake at all.
 
 //
-use comline_codegen::{encodings, facts, protocol::EncodingMapping};
+use comline_codegen::{encodings, protocol::EncodingMapping};
 use comline_core::encodings::{official, EncodingKind};
 use comline_core::schema::idl::annotations::{FRAMING_DATAGRAM, IMPLICIT_FRAMING};
 
@@ -85,12 +86,6 @@ impl<'r> Encoding<'r> {
         })
     }
 
-    /// What its profile states as `fact` (`directions`, `protocol`, ..),
-    /// whatever the fact ([`encodings::fact`]).
-    pub fn fact(&self, fact: &str) -> Option<String> {
-        encodings::fact(self.encodings, self.kind()?, self.name, fact)
-    }
-
     /// The grammar it writes in, if any: a framing's payload (`json` for
     /// jsonrpc, none for the datagrams, which carry bytes), a format's
     /// output.
@@ -99,21 +94,6 @@ impl<'r> Encoding<'r> {
             Some(kind) => encodings::grammar(self.encodings, kind, self.name),
             None => self.mapping.grammar.clone(),
         }
-    }
-
-    pub fn is_format(&self) -> bool {
-        self.kind() == Some(EncodingKind::Format)
-    }
-
-    /// Whether a framing's frames name the method they call (`calls = by_name`).
-    pub fn names_calls(&self) -> bool {
-        encodings::names_calls(self.encodings, self.name)
-    }
-
-    /// Whether a framing's frames carry the call's wire number (`calls = by_id`),
-    /// so its protocols need the package's facts.
-    pub fn calls_by_id(&self) -> bool {
-        facts::calls_by_id(self.encodings, self.name)
     }
 
     /// A handshake that compares schemas per protocol
@@ -163,7 +143,8 @@ mod tests {
     use super::*;
 
     //
-    use comline_core::schema::idl::annotations::{FORMAT_JSON, FORMAT_PACKED, FRAMING_JSONRPC};
+    use comline_codegen::facts;
+    use comline_core::schema::idl::annotations::{FORMAT_JSON, FORMAT_PACKED, FRAMING_JSONRPC, IMPLICIT_HANDSHAKE};
 
 
     /// The official mappings, plus a declared framing and format writing
@@ -219,13 +200,9 @@ mod tests {
         let lines = Encoding::of(&encodings, "acme::lines@1");
 
         assert_eq!(lines.grammar().as_deref(), Some("json"));
-        assert!(lines.names_calls());
-        assert!(!lines.calls_by_id());
+        assert_eq!(lines.kind(), Some(EncodingKind::Framing));
         assert!(!lines.is_default_framing());
-        assert!(!lines.is_format());
-        // Any fact, not only those with a helper of their own.
-        assert_eq!(lines.fact("protocol").as_deref(), Some("unnamed"));
-        assert_eq!(lines.fact("directions").as_deref(), Some("both"));
+        assert!(!lines.compares_per_protocol());
         pretty_assertions::assert_eq!(
             quote!($(lines.ty())).to_file_string().unwrap(),
             "use acme_wire::LinesFraming;\n\nLinesFraming\n"
@@ -238,19 +215,20 @@ mod tests {
 
         let jsonrpc = Encoding::of(&encodings, FRAMING_JSONRPC);
         assert_eq!(jsonrpc.grammar().as_deref(), Some("json"));
-        assert!(jsonrpc.names_calls());
         assert!(!jsonrpc.is_default_framing());
 
         let datagram3 = Encoding::of(&encodings, facts::FRAMING_DATAGRAM3);
-        assert!(datagram3.calls_by_id());
         assert_eq!(datagram3.grammar(), None);
 
         assert!(Encoding::of(&encodings, IMPLICIT_FRAMING).is_default_framing());
 
         let json = Encoding::of(&encodings, FORMAT_JSON);
-        assert!(json.is_format());
-        assert_eq!(jsonrpc.fact("protocol").as_deref(), Some("unnamed"));
+        assert_eq!(json.kind(), Some(EncodingKind::Format));
         assert_eq!(json.grammar().as_deref(), Some("json"));
+
+        // Per protocol is `comline@2`'s fact, not `comline@1`'s.
+        assert!(Encoding::of(&encodings, facts::HANDSHAKE_COMLINE2).compares_per_protocol());
+        assert!(!Encoding::of(&encodings, IMPLICIT_HANDSHAKE).compares_per_protocol());
         assert_eq!(Encoding::of(&encodings, FORMAT_PACKED).grammar(), None);
     }
 

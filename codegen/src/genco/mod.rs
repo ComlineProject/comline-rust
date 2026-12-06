@@ -19,7 +19,7 @@ pub mod bounds;
 mod compare;
 
 //
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 
 //
 use context::Context;
@@ -52,14 +52,14 @@ pub fn generate(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
     }
 }
 
-struct Rendered { 
+pub(crate) struct Rendered {
     namespace: String,
     tokens: rust::Tokens,
     needs: Needs
 }
 
 #[derive(Default)]
-struct Needs {
+pub(crate) struct Needs {
     runtime: bool,
     async_driver: bool,
     std: bool,
@@ -85,23 +85,3 @@ impl Needs {
 /// The package module's file in `code` mode, and so the one root name a
 /// schema can't take there. In `lib` mode it's the crate root instead.
 const PACKAGE_MODULE: &str = "connection";
-
-/// The package's connection, as a module: what to use (its docs), what it
-/// defines (its body), and what that means for the files beside it.
-struct PackageModule {
-    /// The `//!` lines that open the file (`code`) or the crate (`lib`):
-    /// what a user of this package implements, serves, dials and calls.
-    docs: String,
-
-    /// The items.
-    body: String,
-    
-    /// The protocols its `Services` / `ClientServices` provide, as
-    /// `(namespace, name)`: their dispatchers are its business, not the
-    /// reader's.
-    covered: HashSet<(String, String)>,
-    
-    /// What it declares or imports at its top level, which a schema at the
-    /// crate root (`lib` mode) can't be named like.
-    reserved: Vec<String>,
-}

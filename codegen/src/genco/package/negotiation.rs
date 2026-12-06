@@ -219,7 +219,7 @@ pub fn render_items(req: &GenerateRequest, package: &Package, shape: &Shape) -> 
                 $(per_protocol("ProtocolState"))::Refused { reason } => Some(reason),
                 _ => None,
             });
-            $(format!("// A protocol this end doesn't have isn't refused by the peer: it's unknown."))
+            $("// A protocol this end doesn't have isn't refused by the peer: it's unknown.")
             let refused = refused.or_else(|| (!n.negotiated.protocols.iter().any(|p| p.number == protocol)).then_some($(&reason)::UnknownProtocol));
             n.unavailable = Some(Unavailable { protocol: path, function: name, refused });
             Err(error)

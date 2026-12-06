@@ -183,7 +183,7 @@ impl<'c, 'r> Protocol<'c, 'r> {
         if self.framing.grammar().is_none() {
             return Ok((quote!(Format), "Format"));
         }
-        let format = fcx.ctx.format_for(self.framing.clone())?;
+        let format = fcx.ctx.format_for(self.framing)?;
         Ok((fcx.encoding_type(&format), format.type_name()))
     }
 }

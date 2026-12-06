@@ -121,7 +121,7 @@ impl<'r> Context<'r> {
                     let first = facts::namespace_segments(namespace)
                         .next().map(ident).unwrap_or_default();
 
-                    if package.reserved.iter().any(|name| *name == first) {
+                    if package.reserved.contains(&first) {
                         eyre::bail!(
                             "a schema named `{first}` would be a module of the same name as the \
                              package's `{first}` at the crate root - rename the schema"
