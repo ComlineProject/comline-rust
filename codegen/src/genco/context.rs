@@ -191,6 +191,15 @@ impl<'c, 'r> FileContext<'c, 'r> {
     /// writes it: bare when it's in the prelude, imported otherwise, and by
     /// its full path where the schema declares a name like it.
     pub fn mark(&self, name: &str) -> rust::Tokens {
+        // The runtime's async driver sits beside the blocking connection and
+        // transport, behind its `async` feature: a file naming it needs that.
+        let path = imports::path(name);
+        if (path.starts_with("::comline_runtime::connection::") || path.starts_with("::comline_runtime::transport::"))
+            && (name.contains("Async") || name == "Answer")
+        {
+            self.needs.borrow_mut().async_driver = true;
+        }
+
         if self.taken.contains(name) {
             quote!($(imports::path(name)))
         } else if imports::is_prelude(name) {
@@ -200,12 +209,29 @@ impl<'c, 'r> FileContext<'c, 'r> {
         }
     }
 
+    /// A name from outside the schema as a doc says it: as [`mark`](Self::mark)
+    /// writes it, without importing anything.
+    pub fn mark_text(&self, name: &str) -> String {
+        match self.taken.contains(name) {
+            true => imports::path(name).to_string(),
+            false => name.to_string(),
+        }
+    }
+
     /// The type `encoding` maps to, noting that the file names it, so a
     /// `lib` crate depends on the crate it comes from. Every encoding type
     /// is reached through here.
     pub fn encoding_type(&self, encoding: &Encoding) -> rust::Tokens {
         self.needs.borrow_mut().encodings.insert(encoding.name.to_string());
         encoding.ty()
+    }
+
+    /// The type `encoding` maps to by its path, for where it's spelled out
+    /// rather than imported (`pub type Format = ..`), noting it as
+    /// [`encoding_type`](Self::encoding_type) does.
+    pub fn encoding_path(&self, encoding: &Encoding<'r>) -> &'r str {
+        self.needs.borrow_mut().encodings.insert(encoding.name.to_string());
+        encoding.path()
     }
 }
 

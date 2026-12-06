@@ -105,7 +105,25 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
     let needs_format = protocols.iter().any(|p| ctx.framing_of(&p.parameters).grammar().is_none());
 
     if ctx.package.is_some() {
-        todo!("the package module's shared items, which aren't ported yet")
+        // The package module defines these once, and this file refers to
+        // them: what it says for the connection and for the format is the
+        // same in every file. Kept `pub` here, so what named
+        // `chat::CONNECTION_IR_HASH` before still does.
+        let shared: Vec<&str> = [(has_connection, "CONNECTION_IR_HASH"), (needs_format, "Format")]
+            .into_iter()
+            .filter_map(|(needed, name)| needed.then_some(name))
+            .collect();
+        let path = match shared.as_slice() {
+            [] => return Ok(tokens),
+            [name] => format!("{}::{name}", ctx.package_path),
+            _ => format!("{}::{{{}}}", ctx.package_path, shared.join(", ")),
+        };
+        quote_in! { tokens =>
+            #[doc(hidden)]
+            pub use $path;
+        }
+        tokens.line();
+        return Ok(tokens);
     }
 
     if has_connection {
@@ -124,7 +142,7 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
                 "The package's wire format (`wire.format`): what this file's helpers\n\
                  encode with, and what the peer has to speak too."
             )))
-            pub type Format = $(ctx.wire_format().path());
+            pub type Format = $(fcx.encoding_path(&ctx.wire_format()));
         }
         tokens.line();
     }
@@ -136,7 +154,10 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
 pub fn render_docs(docstring: Option<&str>) -> Tokens<Rust> {
     let mut tokens = Tokens::new();
     for line in docstring.unwrap_or_default().lines() {
-        tokens.append(format!("/// {line}"));
+        match line.is_empty() {
+            true => tokens.append("///"),
+            false => tokens.append(format!("/// {line}")),
+        }
         tokens.push();
     }
     tokens

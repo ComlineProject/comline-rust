@@ -40,7 +40,7 @@ pub fn generate(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
     // With context
     let ctx = Context::new(req)?;
 
-    let package = ctx.package.as_ref().map(|p| package::render(&ctx, p));
+    let package = ctx.package.as_ref().map(|p| package::render(&ctx, p)).transpose()?;
 
     let schemas = ctx.emitted.iter()
         .map(|(ns, units)| schema::render(&ctx, ns, units))

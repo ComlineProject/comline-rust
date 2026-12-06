@@ -157,6 +157,6 @@ fn origin_path(origin: &Origin, external_std: bool) -> String {
 
 
 /// A namespace's `/`-separated segments as a `::` module path.
-fn segments(namespace: &str) -> String {
+pub fn segments(namespace: &str) -> String {
     namespace.split('/').map(ident).collect::<Vec<_>>().join("::")
 }

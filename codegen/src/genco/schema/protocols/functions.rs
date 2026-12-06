@@ -43,6 +43,8 @@ pub struct Function<'c> {
     /// schema's name, or under JSON-RPC's qualified method names
     /// `ns.Proto/name`.
     pub method: String,
+    /// The schema's name.
+    pub name: String,
     /// The same as a Rust method name ([`method_ident`]).
     pub ident: String,
     /// The params struct, for a function that takes arguments.
@@ -126,6 +128,7 @@ impl<'c> Function<'c> {
         Ok(Self {
             call,
             method: connections::method_name(fcx.namespace, proto, name, names),
+            name: name.clone(),
             ident: method_ident(name),
             params_ty: (!args.is_empty()).then(|| format!("{proto}{pascal_fn}Params")),
             params_borrows: args.iter().any(|a| a.borrows),

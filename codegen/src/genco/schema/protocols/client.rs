@@ -1,6 +1,6 @@
 //
 use crate::genco::context::FileContext;
-use super::{functions::Function, render_docs, Protocol};
+use super::{dispatcher::render_protocol_number, functions::Function, render_docs, Protocol};
 
 //
 use genco::prelude::*;
@@ -8,6 +8,18 @@ use genco::prelude::*;
 //
 use eyre::Result;
 
+
+
+/// How a client or sender reaches the other end: what its methods differ by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reach {
+    /// A lockstep `Client`, which only calls.
+    Lockstep,
+    /// A `Peer` on a connection, called with the protocol's number.
+    Connection,
+    /// An `AsyncPeer`, whose calls are awaited.
+    Async,
+}
 
 
 /// A lockstep protocol's client: `<Proto>Client`, wrapping the runtime's
@@ -47,7 +59,7 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
         (None, false) => quote!($(&ok)(Self($(&client)::connect(transport, format, IR_HASH)?))),
     };
 
-    let methods = protocol.functions.iter().map(|f| render_method(fcx, f));
+    let methods = render_methods(fcx, protocol, Reach::Lockstep);
     let (format, format_name) = protocol.format(fcx)?;
 
     Ok(quote! {
@@ -65,7 +77,7 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
                 $framing
                 $connect
             }
-            $(for method in methods => $['\n']$method)
+            $methods
         }
 
         impl<T: $(&transport)> $(&name)<T, $(&format)> {
@@ -79,8 +91,77 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
 }
 
 
-/// A client's method for `f`: send the call, and decode what answers it.
-fn render_method(fcx: &FileContext, f: &Function) -> rust::Tokens {
+/// A blocking protocol's sender on a connection: `<Proto>Sender`, calling
+/// through any `Peer`.
+pub fn render_sender(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
+    let name = format!("{}Sender", protocol.name);
+    let peer = fcx.mark("Peer");
+
+    quote! {
+        $(&protocol.unverified)
+        $(render_docs(Some(&format!(
+            "Calls protocol `{}` on the other end of a connection: the peer a\n`{}` reaches, or the one a handler was given.",
+            protocol.name, fcx.mark_text("Connection")
+        ))))
+        pub struct $(&name)<'p, P: $(&peer)>(pub &'p mut P);
+
+        impl<'p, P: $(&peer)> $(&name)<'p, P> {
+            $(render_protocol_number(fcx, protocol))
+
+            pub fn new(peer: &'p mut P) -> Self {
+                Self(peer)
+            }
+            $(render_methods(fcx, protocol, Reach::Connection))
+        }
+    }
+}
+
+
+/// An async protocol's sender: `<Proto>AsyncSender`, calling through any
+/// `AsyncPeer`: an `AsyncConnection`'s handle, or the peer a handler was
+/// given.
+pub fn render_async_sender(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
+    let name = format!("{}AsyncSender", protocol.name);
+    let peer = fcx.mark("AsyncPeer");
+
+    quote! {
+        $(&protocol.unverified)
+        $(render_docs(Some(&format!(
+            "Calls protocol `{}` on the other end of a connection: the peer an\n`{}`'s handle reaches, or the one a handler was given.",
+            protocol.name, fcx.mark_text("AsyncConnection")
+        ))))
+        pub struct $(&name)<'p, P: $(&peer)>(pub &'p P);
+
+        impl<'p, P: $(&peer)> $(&name)<'p, P> {
+            $(render_protocol_number(fcx, protocol))
+
+            pub fn new(peer: &'p P) -> Self {
+                Self(peer)
+            }
+            $(render_methods(fcx, protocol, Reach::Async))
+        }
+    }
+}
+
+
+/// A method per function, each after a blank line.
+fn render_methods(fcx: &FileContext, protocol: &Protocol, reach: Reach) -> rust::Tokens {
+    let mut tokens = rust::Tokens::new();
+    for (i, f) in protocol.functions.iter().enumerate() {
+        let peer = match reach {
+            Reach::Async => "self.0",
+            _ => "&mut *self.0",
+        };
+        tokens.line();
+        tokens.append(render_method(fcx, f, reach, protocol.check(fcx, i, peer)));
+    }
+    tokens
+}
+
+
+/// A method for `f`: send the call, and decode what answers it. `check` runs
+/// first, under `comline@2`.
+fn render_method(fcx: &FileContext, f: &Function, reach: Reach, check: Option<rust::Tokens>) -> rust::Tokens {
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");
     let call_error = fcx.mark("CallError");
@@ -92,13 +173,21 @@ fn render_method(fcx: &FileContext, f: &Function) -> rust::Tokens {
         None => quote!(&()),
     };
     // Both addresses: the framing picks (position for datagram, name for a
-    // framing that names calls, wire number for one that numbers them).
-    let address = quote!($(fcx.mark("Call"))::new($(f.call.to_string()), $(quoted(&f.method))));
+    // framing that names calls, wire number for one that numbers them). A
+    // connection's call takes the protocol's number first.
+    let protocol = (reach != Reach::Lockstep).then(|| quote!(Self::PROTOCOL,));
+    let address = quote!($protocol $(fcx.mark("Call"))::new($(f.call.to_string()), $(quoted(&f.method))));
+    let this = match reach {
+        Reach::Async => quote!(&self),
+        _ => quote!(&mut self),
+    };
 
     if f.one_way {
-        // Fire-and-forget: no reply, so no `CallError<E>`.
+        // Fire-and-forget: no reply, so no `CallError<E>`, and nothing to
+        // await.
         return quote! {
-            pub fn $(&f.ident)(&mut self$(f.sig_args())) -> $(&result)<(), $(&runtime_error)> {
+            pub fn $(&f.ident)($this$(f.sig_args())) -> $(&result)<(), $(&runtime_error)> {
+                $check
                 self.0.notify($address, $params)
             }
         };
@@ -108,6 +197,16 @@ fn render_method(fcx: &FileContext, f: &Function) -> rust::Tokens {
         Some(ms) => quote!(self.0.call_with_timeout($address, $params, core::time::Duration::from_millis($(ms.to_string())))),
         None => quote!(self.0.call($address, $params)),
     };
+    let (send, envelope_of) = match reach {
+        Reach::Async => (
+            quote! {
+                let reply = $call.await?;
+                let fmt = self.0.format();
+            },
+            quote!(reply.envelope()),
+        ),
+        _ => (quote!(let (reply, fmt) = $call?;), quote!(reply)),
+    };
     let errors = f.throws.iter().map(|(ordinal, error)| quote! {
         $(&envelope)::Err { id: $(format!("{ordinal}u16")), body } => {
             let e: $error = fmt.decode(body)?;
@@ -116,9 +215,10 @@ fn render_method(fcx: &FileContext, f: &Function) -> rust::Tokens {
     });
 
     quote! {
-        pub fn $(&f.ident)(&mut self$(f.sig_args())) -> $(&result)<$(&f.ret), $(&call_error)<$(&f.err_ty)>> {
-            let (reply, fmt) = $call?;
-            match reply {
+        pub $(if reach == Reach::Async { async }) fn $(&f.ident)($this$(f.sig_args())) -> $(&result)<$(&f.ret), $(&call_error)<$(&f.err_ty)>> {
+            $check
+            $send
+            match $envelope_of {
                 $(&envelope)::Ok(payload) => fmt.decode(payload)$(f.unwrap_return()).map_err($(&call_error)::Runtime),
                 $(for error in errors => $error$['\r'])
                 $(&envelope)::Err { id, .. } => $(&err)($(&call_error)::Runtime($(&runtime_error)::Remote { id })),

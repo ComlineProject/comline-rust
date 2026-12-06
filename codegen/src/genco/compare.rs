@@ -13,8 +13,10 @@
 //! ```
 //!
 //! Rust sources are compared after `rustfmt`, so layout genco decides
-//! differently (line breaks, blank lines) isn't a difference. What's written
-//! is each generator's own output.
+//! differently (line breaks, blank lines) isn't a difference, and with their
+//! imports one name a `use` each ([`expand_uses`]): genco merges the imports
+//! of a module into one statement. What's written is each generator's own
+//! output.
 
 //
 use std::fmt;
@@ -40,6 +42,8 @@ const PORTED: &[&str] = &[
     "optional_and_arrays",
     "enum_basic",
     "type_refs",
+    "protocol",
+    "error_shapes",
     "constant",
     "shapes",
     "cross_schema",
@@ -47,13 +51,38 @@ const PORTED: &[&str] = &[
     "import_glob",
     "nested_namespace",
     "external_std",
-    "bounds",
-    "chars",
+    "validators",
+    "validators_on_decode",
     "unions",
     "large_fixed_arrays_nested",
-    "lockstep",
     "framing_jsonrpc",
+    "handshake_none",
+    "framing_datagram3",
+    "handshake_comline2",
+    "lockstep",
+    "connections",
+    "connections_async",
+    "connections_jsonrpc",
+    "connections_default",
+    "format_json",
+    "format_msgpack",
+    "bounds",
+    "chars",
+    "dependency_protocol",
+    "dependency_and_own_protocols",
+    "nested_protocol",
 ];
+
+
+/// Where genco is meant to differ from the existing generator: the fixture,
+/// the one file that differs, and why. Anything else differing fails, and
+/// so does the file coming out the same.
+const DIFFERS_ON_PURPOSE: &[(&str, &str, &str)] = &[(
+    "connections_subset",
+    "conformance/admin.rs",
+    "the existing generator imports `CallError`, `Envelope` and `Fault` for every protocol file, and \
+     `admin`'s functions are all one-way, which use none of them: genco imports what a file uses",
+)];
 
 
 /// What one fixture came to.
@@ -97,6 +126,14 @@ fn genco_generates_what_the_existing_generator_does() {
     for fx in corpus() {
         let outcome = compare(&fx);
         let ported = PORTED.contains(&fx.name);
+        if let Some((_, file, why)) = DIFFERS_ON_PURPOSE.iter().find(|(name, ..)| *name == fx.name) {
+            match &outcome {
+                Outcome::Differs(paths) if paths.len() == 1 && paths[0] == Path::new(file) => {},
+                _ => failures.push(format!("{}: {outcome}, but only `{file}` is to differ ({why})", fx.name)),
+            }
+            report.push(format!("~ {:<30} {outcome} (on purpose)", fx.name));
+            continue;
+        }
         match (&outcome, ported) {
             (Outcome::Same | Outcome::Refused, true) => {},
             (Outcome::Same | Outcome::Refused, false) => {
@@ -110,7 +147,7 @@ fn genco_generates_what_the_existing_generator_does() {
 
     let same = report.iter().filter(|line| line.ends_with(" same")).count();
     eprintln!(
-        "genco against the existing generator, {same} of {} the same (* = ported):\n{}",
+        "genco against the existing generator, {same} of {} the same (* = ported, ~ = differs on purpose):\n{}",
         report.len(),
         report.join("\n")
     );
@@ -202,9 +239,53 @@ fn normalized(path: &Path, contents: &str) -> String {
     }
 
     match child.wait_with_output() {
-        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout).into_owned(),
+        Ok(output) if output.status.success() => expand_uses(&String::from_utf8_lossy(&output.stdout)),
         _ => contents.to_string(),
     }
+}
+
+
+/// `source` with its top-level imports one name a statement, sorted, where
+/// the first of them was: `use a::{B, C};` is `use a::B;` and `use a::C;`,
+/// and `use a::b::{self as c};` is `use a::b as c;`.
+fn expand_uses(source: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut uses: Vec<String> = Vec::new();
+    let mut at = None;
+    let mut statement: Option<String> = None;
+
+    for line in source.lines() {
+        if let Some(text) = statement.as_mut() {
+            text.push_str(line.trim());
+        } else if line.starts_with("use ") {
+            statement = Some(line.to_string());
+            at.get_or_insert(lines.len());
+        } else {
+            lines.push(line.to_string());
+            continue;
+        }
+
+        let Some(text) = statement.take_if(|text| text.ends_with(';')) else { continue };
+        let path = text.trim_start_matches("use ").trim_end_matches(';');
+        match path.split_once("::{") {
+            Some((prefix, names)) => {
+                for name in names.trim_end_matches('}').split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    uses.push(match name.strip_prefix("self as ") {
+                        Some(alias) => format!("use {prefix} as {alias};"),
+                        None => format!("use {prefix}::{name};"),
+                    });
+                }
+            },
+            None => uses.push(format!("use {path};")),
+        }
+    }
+
+    uses.sort();
+    uses.dedup();
+    if let Some(at) = at {
+        lines.splice(at..at, uses);
+    }
+    lines.join("\n") + "\n"
 }
 
 

@@ -44,7 +44,7 @@ pub fn code(
         files.push(GeneratedFile {
             path: PathBuf::from(format!("{PACKAGE_MODULE}.rs")),
             contents: format!(
-                "{header}{}{}", package.docs.to_file_string()?, package.body.to_file_string()?
+                "{header}{}\n{}", package.docs.to_file_string()?, package.body.to_file_string()?
             ),
         });
     }
