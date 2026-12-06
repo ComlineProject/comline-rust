@@ -113,7 +113,7 @@ fn a_dependencys_protocol_is_off_the_package_connection_beside_the_packages_own(
     let chat = facts.protocols[0].number;
 
     // The connection carries only `Chat`, and so does the Hello.
-    let connection = connections::package_connection_among(&req.schemas, req.packages())
+    let connection = connections::package_connection_among(&req.schemas, req.packages(), &req.encodings)
         .unwrap()
         .expect("the package's own protocol is on a connection");
     let served: Vec<_> = connection

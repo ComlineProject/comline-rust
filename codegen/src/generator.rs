@@ -271,8 +271,9 @@ pub fn generate_rust(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
                     .any(|s| s.contains(ty))
             };
             let mut mapped: Vec<(&str, Option<&str>)> = Vec::new();
-            let writes_json = |framing: &str| comline_codegen::encodings::writes_json(&req.encodings, framing);
-            for name in comline_codegen::encodings::used(&req.schemas, &req.wire_format, &writes_json) {
+            let grammar_of = |kind, name: &str| comline_codegen::encodings::grammar(&req.encodings, kind, name);
+            let format_writing = |grammar: &str| comline_codegen::encodings::format_writing(&req.encodings, grammar);
+            for name in comline_codegen::encodings::used(&req.schemas, &req.wire_format, &grammar_of, &format_writing) {
                 let mapping = &req.encodings[&name];
                 if let Some(package) = &mapping.package {
                     if referenced(&mapping.type_path) && !mapped.iter().any(|(p, _)| p == package) {
@@ -465,7 +466,7 @@ fn schema_source(
     // `Server`, a `Connection`, or both.
     let on_connection = |u: &FrozenUnit| match u {
         FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) => {
-            Some(connections::on_connection_among(schemas, req.packages(), parameters))
+            Some(connections::on_connection_among(schemas, req.packages(), &req.encodings, parameters))
         }
         _ => None,
     };
@@ -1017,7 +1018,7 @@ fn derived_names(
             continue;
         };
         any_protocol = true;
-        let connection = connections::on_connection_among(schemas, packages, parameters);
+        let connection = connections::on_connection_among(schemas, packages, encodings, parameters);
         any_connection |= connection;
         any_formatted |= !writes_json(parameters, encodings);
 
@@ -1123,7 +1124,7 @@ fn package_module(
     schemas: &[(String, Vec<FrozenUnit>)],
     format: &str,
 ) -> Option<PackageModule> {
-    let package = connections::package_connection_among(&req.schemas, req.packages()).ok()??;
+    let package = connections::package_connection_among(&req.schemas, req.packages(), &req.encodings).ok()??;
     // Only what this crate emits: an external `std` provides nothing here.
     let emitted = |side: &[connections::Provided]| -> Vec<connections::Provided> {
         side.iter()
@@ -1882,7 +1883,7 @@ fn lockstep_lines(req: &GenerateRequest, schemas: &[(String, Vec<FrozenUnit>)]) 
             else {
                 continue;
             };
-            if connections::on_connection_among(&req.schemas, req.packages(), parameters) {
+            if connections::on_connection_among(&req.schemas, req.packages(), &req.encodings, parameters) {
                 continue;
             }
             let path = display_path(namespace, name);
@@ -1911,7 +1912,7 @@ fn lockstep_lines(req: &GenerateRequest, schemas: &[(String, Vec<FrozenUnit>)]) 
 fn no_connection_docs(req: &GenerateRequest, schemas: &[(String, Vec<FrozenUnit>)]) -> String {
     let mut docs: Vec<String> = Vec::new();
     if let Err(disagreement) =
-        connections::package_connection_among(&req.schemas, req.packages())
+        connections::package_connection_among(&req.schemas, req.packages(), &req.encodings)
     {
         docs.push(format!(
             "The package's protocols don't share one connection, so it has no `serve` or `connect` of its own: {}.",
@@ -2471,7 +2472,7 @@ fn protocol(
     let framing = framing_choice(parameters, encodings);
     // On a connection: handlers take the peer, the dispatcher is provided
     // on a `Connection`, and a sender calls through any `Peer`.
-    let connection = connections::on_connection_among(schemas, req.packages(), parameters);
+    let connection = connections::on_connection_among(schemas, req.packages(), &req.encodings, parameters);
     // `async`: an async trait, an `AsyncDispatcher` provided on an
     // `AsyncConnection`, and an `AsyncSender` calling through any
     // `AsyncPeer`. Only a connection protocol has an async form.
