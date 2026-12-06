@@ -49,7 +49,7 @@ build_times() {
     start=$SECONDS
     cargo build -q --release -p comline-codegen-rust --bin comline-gen-rust \
         --no-default-features --features "$1" --target-dir "$target"
-    echo "$clean s | $((SECONDS - start)) s"
+    echo "$clean s / $((SECONDS - start)) s"
 }
 
 wasm_size() {
@@ -61,7 +61,7 @@ wasm_size() {
     awk -v b="$bytes" 'BEGIN{printf "%.1f KiB", b/1024}'
 }
 
-echo "| Generator | Files | Lines of code | String-building sites | Crates in the dependency tree | Clean build \| rebuild | .wasm size |"
+echo "| Generator | Files | Lines of code | String-building sites | Crates in the dependency tree | Clean build / rebuild | .wasm size |"
 echo "|---|---:|---:|---:|---:|---:|---:|"
 echo "| existing | ${#existing[@]} | $(loc "${existing[@]}") | $(sites "${existing[@]}") | $(deps existing) | $(build_times existing) | $(wasm_size existing) |"
 echo "| genco | ${#genco[@]} | $(loc "${genco[@]}") | $(sites "${genco[@]}") | $(deps genco) | $(build_times genco) | $(wasm_size genco) |"
