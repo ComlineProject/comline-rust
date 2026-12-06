@@ -12,6 +12,10 @@ pub mod cargo;
 pub mod imports;
 pub mod types;
 pub mod ident;
+pub mod bounds;
+
+#[cfg(test)]
+mod compare;
 
 //
 use std::collections::{BTreeSet, HashSet};

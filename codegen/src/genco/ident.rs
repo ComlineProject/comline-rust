@@ -12,7 +12,7 @@ use genco::prelude::*;
 pub fn serde_rename(name: &str) -> rust::Tokens {
     if !NOT_RAW.contains(&name) { return rust::Tokens::new() }
 
-    quote!(#[serde(rename = $name)])
+    quote!(#[serde(rename = $(quoted(name)))])
 
     //format!("{indent}#[serde(rename = \"{name}\")]\n")
 }

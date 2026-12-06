@@ -34,7 +34,7 @@ pub fn code(
         let notes = dependency_notes(ctx, &namespace, &needs);
         files.push(GeneratedFile {
             path: PathBuf::from(format!("{namespace}.rs")),
-            contents: format!("{notes}{header}{}", tokens.to_file_string()?),
+            contents: format!("{notes}{}", with_header(&header, &tokens.to_file_string()?)),
         });
     }
 
@@ -66,7 +66,7 @@ pub fn lib(
     let mut sources: HashMap<String, String> = HashMap::new();
     for Rendered { namespace, tokens, needs: file } in schemas {
         needs.merge(&file);
-        sources.insert(namespace, format!("{header}{}", tokens.to_file_string()?));
+        sources.insert(namespace, with_header(&header, &tokens.to_file_string()?));
     }
 
     // The package's `Services` and `serve`, at the crate root.
@@ -104,7 +104,8 @@ pub fn lib(
         .find(|f| f.path == Path::new("src/lib.rs"))
         .ok_or_else(|| eyre::eyre!("no crate root to put the package's docs and `serve` in"))?;
     
-    root.contents = with_crate_docs(&root.contents, &docs);
+    // The docs apart from the crate's first item by a blank line.
+    root.contents = with_crate_docs(&root.contents, &format!("{docs}\n"));
     
     if let Some(body) = body {
         root.contents.push('\n');
@@ -124,6 +125,17 @@ fn header(ctx: &Context) -> String {
         ctx.req.target.version,
         crate::VERSIONS.verified_up_to
     )
+}
+
+
+/// `body` under the `header`: its `use` lines right below it, as the first
+/// thing after it, else a blank line before the first item.
+fn with_header(header: &str, body: &str) -> String {
+    if body.is_empty() || body.starts_with("use ") {
+        format!("{header}{body}")
+    } else {
+        format!("{header}\n{body}")
+    }
 }
 
 

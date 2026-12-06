@@ -4,16 +4,17 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 //
-use crate::bounds::Helpers;
 use crate::genco::{
-    encodings::{self, Encoding}, package::{self, Package}, Needs, PACKAGE_MODULE
+    bounds::Helpers, encodings::{self, Encoding}, imports, package::{self, Package}, Needs, PACKAGE_MODULE
 };
 use crate::ident::ident;
 
 //
 use comline_codegen::{connections, GenerateRequest, Mode, facts, stdlib, validation::Validation};
+use comline_codegen::symbols::error_names;
 use comline_core::schema::idl::annotations::HANDSHAKE_NONE;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
+use comline_core::schema::ir::frozen::unit_items;
 
 //
 use genco::prelude::*;
@@ -142,12 +143,18 @@ impl<'r> Context<'r> {
 
 pub struct FileContext<'c, 'r> {
     pub ctx: &'c Context<'r>,
-    pub namespace: &'r str,
-    pub units: &'r [FrozenUnit],
+    pub namespace: &'c str,
+    pub units: &'c [FrozenUnit],
 
-    /// Names the schema already declares or imports, which an invented
-    /// name must not shadow (today's `taken`).
+    /// Names the schema declares, which a name the file reaches for
+    /// ([`FileContext::mark`]) is written in full beside.
+    // TODO: and the names the generator derives from them (a protocol's
+    //  `Dispatcher`, `Client`, ..), once protocols are ported.
     pub taken: HashSet<String>,
+
+    /// Where each name the schema imports from another is written from, by
+    /// the name it binds ([`imports::schema_imports`]).
+    pub imports: HashMap<String, String>,
 
     /// Error ordinals to names, for the protocol's error enums.
     pub errors: HashMap<u16, String>,
@@ -159,12 +166,80 @@ pub struct FileContext<'c, 'r> {
     pub needs: RefCell<Needs>,
 }
 
-impl FileContext<'_, '_> {
+impl<'c, 'r> FileContext<'c, 'r> {
+    /// The file of the schema `namespace`, made of `units`, before any of
+    /// it is rendered.
+    pub fn new(ctx: &'c Context<'r>, namespace: &'c str, units: &'c [FrozenUnit]) -> Self {
+        Self {
+            ctx,
+            namespace,
+            units,
+            taken: declared_names(units),
+            imports: imports::schema_imports(units, &ctx.req.schemas, ctx.req.external_std),
+            errors: error_names(units)
+                .into_iter()
+                .map(|(ordinal, name)| (ordinal, ident(&name)))
+                .collect(),
+            bounds: RefCell::new(Helpers::default()),
+            needs: RefCell::new(Needs::default()),
+        }
+    }
+
+    /// A name from outside the schema (`String`, `Serialize`, ..) as the file
+    /// writes it: bare when it's in the prelude, imported otherwise, and by
+    /// its full path where the schema declares a name like it.
+    pub fn mark(&self, name: &str) -> rust::Tokens {
+        if self.taken.contains(name) {
+            quote!($(imports::path(name)))
+        } else if imports::is_prelude(name) {
+            quote!($name)
+        } else {
+            quote!($(imports::mark(name)))
+        }
+    }
+
     /// The type `encoding` maps to, noting that the file names it, so a
     /// `lib` crate depends on the crate it comes from. Every encoding type
     /// is reached through here.
     pub fn encoding_type(&self, encoding: &Encoding) -> rust::Tokens {
         self.needs.borrow_mut().encodings.insert(encoding.name.to_string());
         encoding.ty()
+    }
+}
+
+
+/// Every type and value name a schema declares, as the file writes them.
+fn declared_names(units: &[FrozenUnit]) -> HashSet<String> {
+    units
+        .iter()
+        .filter_map(|unit| match unit {
+            FrozenUnit::Struct(unit_items::Struct { name, .. })
+            | FrozenUnit::Enum(unit_items::Enum { name, .. })
+            | FrozenUnit::TypeAlias(unit_items::TypeAlias { name, .. })
+            | FrozenUnit::Error(unit_items::Error { name, imported_from: None, .. })
+            | FrozenUnit::Protocol(unit_items::Protocol { name, .. }) => Some(ident(name)),
+            FrozenUnit::Constant(unit_items::Constant { name, .. }) => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+
+/// A `code` mode request for `schemas`, as the official encodings map them.
+#[cfg(test)]
+pub fn test_request(schemas: Vec<(String, Vec<FrozenUnit>)>) -> GenerateRequest {
+    GenerateRequest {
+        mode: Mode::Code,
+        schemas,
+        package: comline_codegen::PackageMeta { name: "test".into(), version: "0.0.0".into() },
+        target: comline_codegen::TargetLanguage { language: "rust".into(), version: crate::LANG_VERSION.into() },
+        wire_format: comline_core::schema::idl::annotations::DEFAULT_FORMAT.into(),
+        external_std: false,
+        validate_on_decode: Default::default(),
+        async_api: false,
+        encodings: comline_codegen::encodings::official_for("rust"),
+        facts: None,
+        dependencies: vec![],
+        provenance: Default::default(),
     }
 }

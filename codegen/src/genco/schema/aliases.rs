@@ -1,12 +1,19 @@
 //
-use comline_core::schema::ir::frozen::types::{Literal, TypeRef};
+use crate::genco::{context::FileContext, types::render_type};
+use crate::ident::ident;
+
+//
+use comline_core::schema::ir::frozen::unit_items::TypeAlias;
 
 //
 use genco::prelude::*;
 
 
 
-/// Produces a Rust type alias from an IDL alias
-pub fn render_type_alias(docstring: &str, name: &str, ty: &TypeRef, val: &Option<Literal>) -> Tokens<Rust> {
-    quote!()
+/// `type NAME = TARGET;`: transparent like Rust's own `type`, not a newtype.
+/// The target goes through the same mapping as any field's type.
+pub fn render_type_alias(fcx: &FileContext, alias: &TypeAlias) -> Tokens<Rust> {
+    quote! {
+        pub type $(ident(&alias.name)) = $(render_type(fcx, &alias.target));
+    }
 }

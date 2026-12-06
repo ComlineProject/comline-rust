@@ -1,74 +1,80 @@
 //
-use crate::genco::ident::serde_rename;
+use crate::genco::{context::FileContext, ident::serde_rename};
+use crate::ident::ident;
 
 //
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
-use comline_core::schema::ir::frozen::unit_items;
+use comline_core::schema::ir::frozen::unit_items::Enum;
 
 //
 use genco::prelude::*;
 
 
-/// Produces a Rust enum from an IDS enum
-pub fn render_enum(variants: &[FrozenUnit]) -> Tokens<Rust> {
-    let name = "Foo";
 
-    let mut toks_variants = vec![];
+/// A C-like enum: one unit variant per schema variant, each serialized by
+/// its schema name.
+pub fn render_enum(fcx: &FileContext, item: &Enum) -> Tokens<Rust> {
+    let variants = item.variants.iter().filter_map(|variant| match variant {
+        FrozenUnit::EnumVariant(name, _) => Some(render_variant(name)),
+        _ => None,
+    });
 
-    // First lets generate the tokens of the variants of this enum
-    for variant in variants {
-        if let FrozenUnit::EnumVariant(variant_name, _) = variant {
-            toks_variants.push(render_variant(variant_name));
+    quote! {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, $(fcx.mark("Serialize")), $(fcx.mark("Deserialize")))]
+        pub enum $(ident(&item.name)) {
+            $(for variant in variants => $variant$['\r'])
         }
     }
-
-    // Now lets make the tokens of the whole enum
-    let toks: rust::Tokens = quote! {
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        #[derive(Serialize, Deserialize)]
-        pub enum $name {
-            $toks_variants
-        }
-    };
-
-    toks
 }
 
 
-pub fn render_variant(name: &str) -> Tokens<Rust> {
-    let clean_name = serde_rename(name);
-
-    quote! {    $clean_name$['\n']}
+fn render_variant(name: &str) -> Tokens<Rust> {
+    quote! {
+        $(serde_rename(name))
+        $(ident(name)),
+    }
 }
+
 
 
 #[cfg(test)]
 mod tests {
     //
-    use comline_core::schema::ir::frozen::unit::FrozenUnit;
-    use comline_core::schema::ir::frozen::unit_items;
+    use super::*;
+
+    //
+    use crate::genco::context::{test_request, Context};
+
+    //
     use indoc::indoc;
 
-    
+
     #[test]
     pub fn enum_is_correct() {
-        let variants = &[
-            FrozenUnit::Enum(unit_items::Enum {
-                docstring: None, name: "Foo".to_owned(),
-                variants: vec![
-                    FrozenUnit::EnumVariant("One".to_owned(), (0, 0))
-                ],
-                span: (0, 0)
-            })
-        ];
-        
+        let item = Enum {
+            docstring: None,
+            name: "Foo".to_owned(),
+            variants: vec![
+                FrozenUnit::EnumVariant("One".to_owned(), (0, 0)),
+                // A keyword that can't be raw keeps its wire name.
+                FrozenUnit::EnumVariant("self".to_owned(), (0, 0)),
+            ],
+            span: (0, 0),
+        };
+        let req = test_request(vec![("test".into(), vec![FrozenUnit::Enum(item.clone())])]);
+        let ctx = Context::new(&req).unwrap();
+        let fcx = FileContext::new(&ctx, "test", &req.schemas[0].1);
+
         pretty_assertions::assert_eq!(
-            super::render_enum(variants).to_file_string().unwrap(),
+            render_enum(&fcx, &item).to_file_string().unwrap(),
             indoc! {r#"
-                #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-                #[derive(Serialize, Deserialize)]
+                use serde::{Deserialize, Serialize};
+
+                #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
                 pub enum Foo {
-                    One
+                    One,
+                    #[serde(rename = "self")]
+                    self_,
                 }
             "#}
         );
