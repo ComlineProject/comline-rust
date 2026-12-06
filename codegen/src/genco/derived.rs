@@ -1,7 +1,11 @@
-//! The names the generator makes up from a schema's: a protocol's
-//! dispatcher, client or sender, its error union and params structs, and the
-//! file's constants. A schema can declare a name like one of them, which
-//! [`checks`](crate::genco::checks) refuses before anything is rendered.
+//! The names the generator makes up from the names in a schema.
+//!
+//! For each protocol it adds a dispatcher, a client or sender, an error
+//! union and one params struct per function. Each file also gets a few
+//! constants (`IR_HASH`, `CONNECTION_IR_HASH`, and `Format` when it's used).
+//! A schema could declare one of these names itself, so they're listed here
+//! and [`checks`](crate::genco::checks) refuses a collision before anything
+//! is rendered.
 
 //
 use crate::genco::encodings::Encoding;

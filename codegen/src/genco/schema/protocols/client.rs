@@ -1,3 +1,15 @@
+//! The code that calls a protocol on the other end.
+//!
+//! A lockstep protocol gets `<Protocol>Client`, which connects to a provider
+//! and calls it. A protocol on the connection gets `<Protocol>Sender`, which
+//! calls through a peer the connection gave, or `<Protocol>AsyncSender` in an
+//! async package.
+//!
+//! Each has one method per function. A method sends the call, waits for the
+//! reply unless the function is one-way, and decodes the result or the
+//! error. When the handshake negotiates each protocol separately, the method
+//! first checks that the peer accepted the call.
+
 //
 use crate::genco::context::FileContext;
 use super::{dispatcher::render_protocol_number, functions::Function, render_docs, Protocol};

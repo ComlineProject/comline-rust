@@ -1,5 +1,24 @@
-//! The package's connection, as a module: what to use (its docs), what it
-//! defines (its body), and what that means for the files beside it.
+//! The package module: the code that puts all of a package's protocols on
+//! one connection.
+//!
+//! In `code` mode it's written to its own file, `connection.rs`. In `lib`
+//! mode it goes at the crate root, `lib.rs`. It's only generated when the
+//! package declares a connection and this crate emits at least one of the
+//! protocols on it.
+//!
+//! [`plan`] works out what goes in the module before anything is rendered:
+//! which protocols each side provides, and which names the module takes, so
+//! that schema files can avoid them. [`render`] then writes it:
+//!
+//! - the docs at the top, telling a user what to implement, serve, dial and
+//!   call;
+//! - the types the connection runs on: the package's `Format`, its
+//!   `Framing` when it isn't the runtime's default, its `Handshake` when it
+//!   negotiates each protocol separately, and `CONNECTION_IR_HASH`;
+//! - `Services` and `ClientServices` ([`services`]);
+//! - `accept`, `serve` and `connect` ([`connect`]);
+//! - when the handshake negotiates each protocol separately, what that needs
+//!   ([`negotiation`]).
 
 //
 mod connect;

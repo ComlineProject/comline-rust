@@ -1,3 +1,15 @@
+//! The code that answers a protocol's calls.
+//!
+//! A dispatcher wraps the user's implementation of the protocol's trait. For
+//! each incoming call it finds the function, decodes the params, runs the
+//! checks they have, calls the implementation and encodes what it returned
+//! or threw.
+//!
+//! There are three kinds. A lockstep protocol's dispatcher implements the
+//! runtime's `Dispatch` and has `serve` functions of its own. A protocol on
+//! the connection gets one that the package module registers with
+//! `provide_on`, and an async package gets the async version of that.
+
 //
 use crate::genco::{context::FileContext, validation};
 use super::{functions::Function, items::calls_const, Protocol};

@@ -1,6 +1,16 @@
-//! What each side of the connection provides: `Services` (the accepting
-//! side) and `ClientServices` (the dialling side), a field per protocol, each
-//! filled by a slot trait the protocol's implementor or `Absent` satisfies.
+//! `Services` and `ClientServices`, which say what each side of the
+//! connection provides.
+//!
+//! `Services` is for the side that accepts the connection, `ClientServices`
+//! for the side that dials it. Each has one field per protocol that side can
+//! provide. A field holds either an implementation of the protocol's trait,
+//! or `Absent` to leave the protocol out.
+//!
+//! What a field may hold is expressed by a small trait per protocol (a
+//! "slot" trait, `Provide<Protocol>`), implemented both for every
+//! implementor of the protocol and for `Absent`. That way a field's type
+//! decides at compile time whether the protocol is provided, and
+//! `provide_on` registers only the ones that are.
 
 //
 use std::collections::HashSet;

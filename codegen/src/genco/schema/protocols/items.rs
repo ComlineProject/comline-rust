@@ -1,6 +1,10 @@
-//! What every protocol declares, whatever it's served on: its params
-//! structs, return wrappers and error types, the trait a provider
-//! implements, and the call table.
+//! The declarations every protocol gets, however it's served.
+//!
+//! For each function: a params struct holding its arguments, a wrapper when
+//! its return has bounds to check, and an error enum (or an `Infallible`
+//! alias when it throws nothing). For the protocol: a union of those errors,
+//! the trait a provider implements, and the table of its calls by position
+//! and name.
 
 //
 use crate::genco::{context::FileContext, ident::serde_rename, schema::render_docs, validation};

@@ -6,9 +6,9 @@ use genco::prelude::*;
 
 
 
-/// `#[serde(rename = "…")]` for a field or variant whose identifier
-/// ([`ident`]) isn't its wire name to serde.
-/// indented by `indent`; empty otherwise.
+/// `#[serde(rename = "…")]` for a field or variant whose Rust identifier
+/// ([`ident`](crate::ident::ident)) isn't its wire name, such as `self`
+/// written `self_` (serde reads `r#type` as `type` itself); nothing otherwise.
 pub fn serde_rename(name: &str) -> rust::Tokens {
     if !NOT_RAW.contains(&name) { return rust::Tokens::new() }
 

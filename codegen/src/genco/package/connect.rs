@@ -1,5 +1,15 @@
-//! `accept`, `serve` and `connect`: the package's connection, opened and
-//! given what each side provides, in one call.
+//! `accept`, `serve` and `connect`: the functions a user calls to open the
+//! package's connection.
+//!
+//! `connect` dials the other end, and `accept` takes a connection from it.
+//! Both run the handshake and register the protocols this side provides,
+//! then hand the connection back. `serve` does what `accept` does and then
+//! keeps answering calls until the peer leaves.
+//!
+//! Each function picks the runtime constructor that fits the connection: a
+//! default framing and handshake use the plain constructors, anything else
+//! goes through the `*_with` ones, and an async package gets the async
+//! versions.
 
 //
 use super::{entry_const, runtime_error, services::Side, Package, Shape};

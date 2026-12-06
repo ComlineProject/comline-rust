@@ -1,3 +1,11 @@
+//! A protocol's functions, as the renderers need them.
+//!
+//! [`Function`] gathers everything about one function that the declarations,
+//! the dispatcher and the client each need: its arguments and their Rust
+//! types, its return type, the errors it throws, its wire number and method
+//! name, its timeout, and the checks its arguments run. Working this out
+//! once keeps the three in agreement.
+
 //
 use crate::genco::{bounds, context::FileContext, types::render_type, validation::{self, Member}};
 use crate::ident::{ident, method_ident};

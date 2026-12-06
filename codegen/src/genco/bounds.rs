@@ -1,24 +1,26 @@
-//! Bounds on types (core#98), checked while decoding and encoding.
+//! Bounds on types (core#98), such as `char[max 64]` or `u32[max 10]`.
 //!
-//! A bound is part of the type, so it's checked always, by every decoder and
-//! encoder: it isn't one of the optional validators `validate_on_decode`
-//! turns on. Every bounded position (a struct or error field, a function's
-//! argument or its return) decodes through `comline_runtime::bounds`, which
-//! refuses an oversized length before allocating, and encodes after checking
-//! the whole value, so nothing is written for a value over its bound.
+//! A bound is part of the type, so every encoder and decoder checks it,
+//! always. (The optional validators that `validate_on_decode` turns on are
+//! separate.) Decoding refuses an oversized length before allocating
+//! anything, and encoding checks the whole value first, so nothing is written
+//! for a value over its bound. Both go through `comline_runtime::bounds`.
 //!
-//! - **Inline bounds** (`char[max 64]`, `u32[max 10]`, `char[2]`) are the
-//!   native type, checked: `String`, `Vec<T>`.
-//! - **Bounded aliases** stay plain aliases (`type Name = char[max 32]` is
-//!   `pub type Name = String`), and each use site checks the alias's bound
+//! How a bounded value is written:
+//!
+//! - An **inline bound** keeps the native type (`String`, `Vec<T>`), with an
+//!   attribute on the field that checks it.
+//! - A **bounded alias** stays a plain alias (`type Name = char[max 32]` is
+//!   `pub type Name = String`), and every place that uses the alias checks
+//!   its bound
 //!   ([`Validation::expand_bounds`](comline_codegen::validation::Validation::expand_bounds)).
-//! - **A single-level maximum** goes straight through the runtime's field
-//!   adapters (`bounds::decode::string::<_, N>` and the rest). Anything
-//!   else (nested bounds, an optional bounded value, an exact string length)
-//!   gets a `with` module of its own in the file's `__comline_bounds`, built
-//!   from the runtime's `CharsSeed` and `ItemsSeed`.
-//! - **`@max_depth`** puts the struct's `Serialize` and `Deserialize`
-//!   through a `Depth` count per thread ([`render_depth`]).
+//! - A **single maximum** uses one of the runtime's field adapters directly
+//!   (`bounds::decode::string::<_, N>` and the like). Anything more involved
+//!   (nested bounds, an optional bounded value, an exact string length) gets
+//!   its own `with` module in the file's `__comline_bounds`, built from the
+//!   runtime's `CharsSeed` and `ItemsSeed`.
+//! - **`@max_depth`** on a struct counts nesting depth per thread while it's
+//!   serialized and deserialized ([`render_depth`]).
 
 //
 use std::collections::BTreeMap;

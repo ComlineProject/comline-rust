@@ -1,6 +1,19 @@
-//! A schema `protocol`: what every protocol declares ([`items`]), and how it's
-//! served and called: lockstep, by a dispatcher a `Server` runs and a
-//! `Client` ([`dispatcher`], [`client`]), or on a connection.
+//! A schema's `protocol`, rendered into its schema file.
+//!
+//! Every protocol gets the same declarations, whatever it runs on
+//! ([`items`]): its params structs, return wrappers, error types, the trait a
+//! provider implements, and its call table. What's added next depends on how
+//! the protocol is reached:
+//!
+//! - A **lockstep** protocol, one not on the package's connection, gets a
+//!   dispatcher that a runtime `Server` runs, and a `Client` that calls it.
+//! - A protocol **on the connection** gets a dispatcher that the package
+//!   module registers, and a `Sender` that calls it through the connection.
+//!   An async package gets the async versions of both.
+//!
+//! [`Protocol`] holds what's decided about a protocol once (its framing, its
+//! handshake, whether it's on the connection or async), so the dispatcher,
+//! the client and the file's constants all read the same answers.
 
 //
 pub mod dispatcher;
