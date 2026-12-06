@@ -9,7 +9,6 @@ mod protocols;
 
 //
 use crate::genco::{bounds, context::{Context, FileContext}, Rendered};
-use errors::ErrorArgs;
 use protocols::ProtocolArgs;
 
 //
@@ -33,7 +32,7 @@ pub fn render(ctx: &Context, namespace: &str, units: &[FrozenUnit]) -> Result<Re
             FrozenUnit::TypeAlias(alias) => aliases::render_type_alias(&fcx, alias),
             FrozenUnit::Enum(item) => enums::render_enum(&fcx, item),
             FrozenUnit::Struct(item) => structs::render_struct(&fcx, item)?,
-            FrozenUnit::Error(_) => errors::render_error(&ErrorArgs { }),
+            FrozenUnit::Error(item) => errors::render_error(&fcx, item)?,
             FrozenUnit::Protocol(unit_items::Protocol { docstring, parameters, name, functions, .. }) => {
                 protocols::render_protocol(&ProtocolArgs { docstring, parameters, name, functions })
             },
