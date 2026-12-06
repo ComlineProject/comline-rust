@@ -2,6 +2,6 @@
 use genco::prelude::*;
 
 
-pub fn make_struct() -> Tokens<Rust> {
+pub fn render_struct() -> Tokens<Rust> {
     quote!()
 }

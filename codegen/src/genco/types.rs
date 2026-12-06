@@ -19,6 +19,9 @@ pub fn primitive_type(p: PrimitiveType) -> &'static str {
         PrimitiveType::F64 => "f64",
         PrimitiveType::Bool => "bool",
         PrimitiveType::String => "$String",
-        PrimitiveType::Char => "char", // One Unicode scalar value, as Rust's own `char` is.
+
+        // One Unicode scalar value, as Rust's own `char` is.
+        // TODO: being unicode only is not that good, this has to be addressed in core
+        PrimitiveType::Char => "char",
     }
 }

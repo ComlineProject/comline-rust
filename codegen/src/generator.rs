@@ -1099,12 +1099,15 @@ struct PackageModule {
     /// The `//!` lines that open the file (`code`) or the crate (`lib`):
     /// what a user of this package implements, serves, dials and calls.
     docs: String,
+
     /// The items.
     body: String,
+    
     /// The protocols its `Services` / `ClientServices` provide, as
     /// `(namespace, name)`: their dispatchers are its business, not the
     /// reader's.
     covered: HashSet<(String, String)>,
+    
     /// What it declares or imports at its top level, which a schema at the
     /// crate root (`lib` mode) can't be named like.
     reserved: Vec<String>,

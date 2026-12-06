@@ -10,7 +10,7 @@ use genco::prelude::*;
 
 
 /// Produces a Rust enum from an IDS enum
-pub fn make_enum(variants: &[FrozenUnit]) -> Tokens<Rust> {
+pub fn render_enum(variants: &[FrozenUnit]) -> Tokens<Rust> {
     let name = "Foo";
 
     let mut toks_variants = vec![];
@@ -18,7 +18,7 @@ pub fn make_enum(variants: &[FrozenUnit]) -> Tokens<Rust> {
     // First lets generate the tokens of the variants of this enum
     for variant in variants {
         if let FrozenUnit::EnumVariant(variant_name, _) = variant {
-            toks_variants.push(make_variant(variant_name));
+            toks_variants.push(render_variant(variant_name));
         }
     }
 
@@ -35,7 +35,7 @@ pub fn make_enum(variants: &[FrozenUnit]) -> Tokens<Rust> {
 }
 
 
-pub fn make_variant(name: &str) -> Tokens<Rust> {
+pub fn render_variant(name: &str) -> Tokens<Rust> {
     let clean_name = serde_rename(name);
 
     quote! {    $clean_name$['\n']}
@@ -63,7 +63,7 @@ mod tests {
         ];
         
         pretty_assertions::assert_eq!(
-            super::make_enum(variants).to_file_string().unwrap(),
+            super::render_enum(variants).to_file_string().unwrap(),
             indoc! {r#"
                 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
                 #[derive(Serialize, Deserialize)]

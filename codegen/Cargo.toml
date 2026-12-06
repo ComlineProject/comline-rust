@@ -16,6 +16,7 @@ eyre = "0.6.8"
 genco = "0.20.2"
 indoc = "2.0.8"
 pretty_assertions = "1.4.1"
+toml_edit = "0.25.21"
 
 # Gated (G2c — FFI / dylib): abi_stable, cbindgen, toml_edit, glob, heck.
 

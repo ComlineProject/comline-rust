@@ -1,4 +1,8 @@
 //
+pub mod dispatcher;
+pub mod client;
+
+//
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
 use comline_core::schema::ir::frozen::unit_items;
 
@@ -15,25 +19,25 @@ pub struct ProtocolArgs<'a> {
 
 
 /// Produces a Rust constant from a Schema constant
-pub fn make_protocol(args: &ProtocolArgs) -> Tokens<Rust> {
+pub fn render_protocol(args: &ProtocolArgs) -> Tokens<Rust> {
     quote!()
 }
 
 
 /// Produces a Rust trait (for a Schema protocol) from a Schema protocol
-fn make_protocol_trait(args: &ProtocolArgs) -> Tokens<Rust> {
+fn render_protocol_trait(args: &ProtocolArgs) -> Tokens<Rust> {
     quote!(fn )
 }
 
 
 /// Produces a Rust trait function (for a Schema protocol function) from a Schema protocol function
-fn make_protocol_trait_function(name: &str) -> Tokens<Rust> {
+fn render_protocol_trait_function(name: &str) -> Tokens<Rust> {
     quote!(fn $name )
 }
 
 
 /// Produces a Rust constant 
-fn make_protocol_calls_constant(protocol_name: &str, calls: &[FrozenUnit]) -> Tokens<Rust> {
+fn render_protocol_calls_constant(protocol_name: &str, calls: &[FrozenUnit]) -> Tokens<Rust> {
     let const_name = format!("{}_CALLS", protocol_name.to_uppercase());
 
     let calls_names = calls.iter().map(|c| match c {
@@ -83,7 +87,7 @@ mod tests {
             }),  
         ];
         
-        let constant = super::make_protocol_calls_constant("Foo", protocol_functions);
+        let constant = super::render_protocol_calls_constant("Foo", protocol_functions);
 
         pretty_assertions::assert_eq!(
             constant.to_file_string().unwrap(),
