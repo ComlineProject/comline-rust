@@ -130,6 +130,15 @@ impl fmt::Display for Outcome {
 
 #[test]
 fn genco_generates_what_the_existing_generator_does() {
+    // Without rustfmt every layout difference counts, and nothing would be
+    // the same: a toolchain installed without it (CI's beta and the tools
+    // image) can't make the comparison.
+    let rustfmt = Command::new("rustfmt").arg("--version").output();
+    if !rustfmt.is_ok_and(|output| output.status.success()) {
+        eprintln!("skipped: no rustfmt to compare the generators' output with");
+        return;
+    }
+
     let mut report = Vec::new();
     let mut failures = Vec::new();
 

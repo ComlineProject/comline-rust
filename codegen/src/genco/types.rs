@@ -17,7 +17,13 @@ pub fn render_type(fcx: &FileContext, ty: &TypeRef) -> rust::Tokens {
         TypeRef::Primitive(PrimitiveType::String) => fcx.mark("String"),
         TypeRef::Primitive(p) => quote!($(primitive_type(*p))),
         TypeRef::Named(name) => match fcx.imports.get(name) {
-            Some(path) => quote!($(path.as_str())),
+            Some(path) => {
+                // `std` under `external_std` is another crate to depend on.
+                if path.starts_with("comline_std::") {
+                    fcx.needs.borrow_mut().std = true;
+                }
+                quote!($(path.as_str()))
+            },
             None => quote!($(ident(name))),
         },
         // An array of `char` is a string, whatever its bound.

@@ -175,8 +175,11 @@ fn render_method(fcx: &FileContext, f: &Function, reach: Reach, check: Option<ru
     // Both addresses: the framing picks (position for datagram, name for a
     // framing that names calls, wire number for one that numbers them). A
     // connection's call takes the protocol's number first.
-    let protocol = (reach != Reach::Lockstep).then(|| quote!(Self::PROTOCOL,));
-    let address = quote!($protocol $(fcx.mark("Call"))::new($(f.call.to_string()), $(quoted(&f.method))));
+    let call = quote!($(fcx.mark("Call"))::new($(f.call.to_string()), $(quoted(&f.method))));
+    let address = match reach {
+        Reach::Lockstep => call,
+        _ => quote!(Self::PROTOCOL, $call),
+    };
     let this = match reach {
         Reach::Async => quote!(&self),
         _ => quote!(&mut self),
