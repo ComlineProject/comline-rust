@@ -2,4 +2,3 @@
 // For Rust 1.85.0 or later; verified up to 1.99.
 
 pub const MAX_RETRIES: u8 = 5;
-

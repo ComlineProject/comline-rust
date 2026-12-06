@@ -8,4 +8,3 @@ pub enum State {
     Active,
     Closed,
 }
-

@@ -180,7 +180,7 @@ fn the_wire_plumbing_is_hidden_and_the_entry_points_are_not() {
         "{admin}"
     );
     for item in [
-        "pub const HEADER",
+        "pub const PACKAGE",
         "pub const P_CHAT_ADMIN_ADMIN",
         "pub trait ProvideChatAdminAdmin",
         "pub fn handshake(",

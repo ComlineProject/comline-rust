@@ -6,4 +6,3 @@ use serde::{Deserialize, Serialize};
 pub struct Holder {
     pub one: crate::shared::Shared,
 }
-

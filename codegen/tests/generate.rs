@@ -614,14 +614,9 @@ fn a_third_party_framing_and_format_use_their_mapped_types() {
         lib.contains("pub type Format = acme_encodings::Cbor;"),
         "{lib}"
     );
-    assert!(
-        lib.contains("let framing = acme_encodings::LinesFraming;"),
-        "{lib}"
-    );
-    assert!(
-        lib.contains("Client<T, W, acme_encodings::LinesFraming>"),
-        "{lib}"
-    );
+    assert!(lib.contains("use acme_encodings::LinesFraming;\n"), "{lib}");
+    assert!(lib.contains("let framing = LinesFraming;"), "{lib}");
+    assert!(lib.contains("Client<T, W, LinesFraming>"), "{lib}");
     // `lib` output depends on the crate the mapping names, once.
     let manifest = file("Cargo.toml");
     assert_eq!(
@@ -1857,9 +1852,12 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
         "Server::new(self, format).serve_with(transport, &mut NoHandshake, IR_HASH)"
     ));
     assert!(src.contains(
-        "Ok(Self(Client::connect_with(transport, format, comline_runtime::contract::DatagramFraming, \
-         &mut NoHandshake, IR_HASH)?))"
-    ));
+        "Ok(Self(Client::connect_with(transport, format, DatagramFraming, &mut NoHandshake, IR_HASH)?))"
+    ), "{src}");
+    assert!(
+        src.lines().any(|l| l.starts_with("use comline_runtime::contract::") && l.contains("DatagramFraming")),
+        "{src}"
+    );
     assert!(src.contains("use comline_runtime::handshake::NoHandshake;\n"), "{src}");
     let doc = "/// **Unverified:** gives up schema agreement and encoding agreement.\n\
                /// Reason given: the 2009 gateway\n";

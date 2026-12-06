@@ -1703,14 +1703,12 @@ fn a_third_party_handshake_runs() {
             .contents
     };
     let (hello, lib) = (file("src/hello.rs"), file("src/lib.rs"));
+    assert!(hello.contains("use acme_encodings::Hello;\n"), "{hello}");
     assert!(
-        hello.contains(".serve_with(transport, &mut acme_encodings::Hello, IR_HASH)"),
+        hello.contains(".serve_with(transport, &mut Hello, IR_HASH)"),
         "{hello}"
     );
-    assert!(
-        hello.contains("&mut acme_encodings::Hello, IR_HASH)?))"),
-        "{hello}"
-    );
+    assert!(hello.contains("&mut Hello, IR_HASH)?))"), "{hello}");
     assert!(
         lib.contains(
             "comline_runtime::connection::Connection::accept_with(transport, Format::default(), \
@@ -2348,7 +2346,7 @@ fn check_comline2_crates(label: &str, async_api: bool, behaviour: &str) {
     }
     let lib = fs::read_to_string(dir.join("new/src/lib.rs")).unwrap();
     assert!(
-        lib.contains("pub const HEADER: c2::HelloHeader<'static>"),
+        lib.contains("pub const PACKAGE: per_protocol::PackageFacts<'static>"),
         "{lib}"
     );
     assert!(lib.contains("Datagram3Framing"), "{lib}");
@@ -2914,7 +2912,7 @@ fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
         assert!(!agreed.accepts(P_ADMIN_ADMIN.number));
         conn.serve()
     });
-    let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]);
+    let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]).unwrap();
     let mut conn =
         Connection::connect_with(a, Format::default(), Datagram3Framing, &mut handshake, CONNECTION_IR_HASH).unwrap();
     let agreed = handshake.negotiated().cloned().unwrap();
@@ -3061,7 +3059,7 @@ async fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
         assert!(!agreed.accepts(P_ADMIN_ADMIN.number));
         conn.run().await
     });
-    let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]);
+    let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]).unwrap();
     let client =
         AsyncConnection::connect_with(dialler, Format::default(), Datagram3Framing, &mut handshake, CONNECTION_IR_HASH)
             .await

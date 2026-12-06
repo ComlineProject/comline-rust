@@ -73,28 +73,6 @@ jobs:
         env:
           COMLINE_RUST_TOOLCHAIN: 1.85.0
 
-  # The whole integration suite with the genco port generating in place of
-  # the existing generator (generation#162). Allowed to fail while the port
-  # is under trial: goldens and tests that assert the existing generator's
-  # exact text differ on purpose (genco's `DIFFERS_ON_PURPOSE`). Every test
-  # runs, so the log lists each failure.
-  genco:
-    name: Integration suite on the genco port
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    continue-on-error: true
-    container: ghcr.io/comlineproject/ci-tools@sha256:bf98b8798137193a49d1e1952a5b5f87e3d59a31729028c001bcd7883a22f71b
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: cargo test --verbose --no-fail-fast -p comline-codegen-rust --tests
-        env:
-          COMLINE_RUST_GENCO: 1
-
   # `STD_REV` can only point at a merge commit once that commit exists, so
   # this runs after the merge rather than on the PR that regenerates
   # `std-extra/`. Needs full history: the check diffs HEAD against STD_REV,

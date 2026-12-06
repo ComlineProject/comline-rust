@@ -11,4 +11,3 @@ pub struct Shared {
 pub struct Unused {
     pub ignored: bool,
 }
-

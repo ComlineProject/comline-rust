@@ -9,4 +9,3 @@ pub struct Bag {
     pub many: Vec<String>,
     pub maybe_many: Option<Vec<u32>>,
 }
-

@@ -14,8 +14,9 @@ mod ident;
 mod message;
 mod deps_pin;
 
-// The two generators on trial (generation#162), each behind its feature so
-// either can be built and measured alone.
+// genco generates (generation#162 chose it). The existing generator is still
+// built beside it for the trial's comparison and measurements until it is
+// deleted (comline-rust#157).
 #[cfg(feature = "existing")]
 mod bounds;
 #[cfg(feature = "existing")]
@@ -116,20 +117,13 @@ pub const DOCS: DocsTable = &[(
 
 /// Generate Rust for `req`.
 ///
-/// With both generators built (the default), the existing one generates,
-/// unless `COMLINE_RUST_GENCO` is set, which hands over to the genco port
-/// (generation#162) so the whole test suite can run against it. With only
-/// one built, that one generates.
+/// The genco port generates (generation#162 chose it). The existing
+/// generator generates only in a build without `genco`.
 pub fn generate_rust(req: &comline_codegen::GenerateRequest) -> eyre::Result<Vec<comline_codegen::GeneratedFile>> {
-    #[cfg(all(feature = "existing", feature = "genco"))]
-    return match std::env::var_os("COMLINE_RUST_GENCO") {
-        Some(_) => genco::generate(req),
-        None => generator::generate_rust(req),
-    };
-    #[cfg(all(feature = "existing", not(feature = "genco")))]
-    return generator::generate_rust(req);
-    #[cfg(all(feature = "genco", not(feature = "existing")))]
+    #[cfg(feature = "genco")]
     return genco::generate(req);
+    #[cfg(not(feature = "genco"))]
+    return generator::generate_rust(req);
 }
 
 /// Each generator by name, for the measurements of generation#162

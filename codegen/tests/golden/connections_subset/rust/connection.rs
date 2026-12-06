@@ -6,14 +6,14 @@
 //! - Implement the trait of each protocol the client provides: `conformance::Events`, `conformance::admin::Alerts`.
 //! - Serve with [`serve`]`(transport, Services { chat: .., admin: .. })`, which serves every call until the peer leaves. [`accept`] hands the connection back first, for a server that calls the client or serves one call at a time.
 //! - Dial with [`connect`]`(transport, ClientServices { events: .., alerts: .. })`.
-//! - To provide only some of a side's protocols, start from `Services::new().with_chat(..)` or `ClientServices::new().with_events(..)` and add each with its `with_` method, or write [`Absent`] in the fields left out. The `comline@2` Hello then lists what is provided and every protocol of the other side this end calls, and a protocol it doesn't list isn't on the connection.
+//! - To provide only some of a side's protocols, start from `Services::new().with_chat(..)` or `ClientServices::new().with_events(..)` and add each with its `with_` method, or write [`Absent`] in the fields left out. The `comline@2` handshake then lists what is provided and every protocol of the other side this end calls, and a protocol it doesn't list isn't on the connection.
 //! - Call the server from the dialling side: `ChatSender::new(&mut conn).send(..)`.
 //! - Call the client from the accepting side, on the connection [`accept`] returns or the peer a handler is given: `EventsSender::new(&mut conn).shown(..)`.
 //!
 //! [`Connection<T>`](Connection) names the connection over a transport `T`, written `Connection<Tcp>`; [`Format`] is the package's wire format.
 
 use comline_runtime::contract::{Peer, Reason, RuntimeError};
-use comline_runtime::handshake::comline2::{self as c2, Comline2Handshake, Negotiated};
+use comline_runtime::handshake::per_protocol;
 use comline_runtime::transport::Transport;
 
 /// The package's wire format (`wire.format`).
@@ -26,76 +26,73 @@ pub const CONNECTION_IR_HASH: u64 = 0x25ae4da556bd5773;
 /// The framing the package's connection runs on (`datagram@3`).
 pub type Framing = comline_runtime::contract::Datagram3Framing;
 
+/// The handshake the package's connection runs (`comline@2`), which [`handshake`] builds.
+pub type Handshake = comline_runtime::handshake::comline2::Comline2Handshake;
+
 /// The package's connection over the transport `T`: what [`accept`] and [`connect`]
 /// return, written `Connection<Tcp>`: [`Format`] over [`Framing`].
 pub type Connection<T> = comline_runtime::connection::Connection<T, Format, Framing>;
 
-/// What this end's `comline@2` Hello holds whichever protocols it lists: version 0.1.0 of
-/// package `0123456789abcdef0123456789abcdef`, as its history records it, and the connection's encodings.
+/// What this end tells the peer about the package, whichever protocols it lists: version 0.1.0
+/// of package `0123456789abcdef0123456789abcdef`, as its build history records it, and the connection's encodings.
 /// [`handshake`] adds the protocols this end provides and calls, one `P_` entry each.
 #[doc(hidden)]
-pub const HEADER: c2::HelloHeader<'static> = c2::HelloHeader {
-    exchange: c2::Exchange::Offer,
-    package_id: c2::Hash128([0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef]),
-    version: c2::Release::new(0, 1, 0),
+pub const PACKAGE: per_protocol::PackageFacts<'static> = per_protocol::PackageFacts {
+    package_id: per_protocol::Hash128([0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef]),
+    version: per_protocol::Release::new(0, 1, 0),
     pre: "",
     encodings: &[
-        c2::Encoding { kind: c2::EncodingKind::Format, param_hash: c2::Hash128([0x52, 0x18, 0x5f, 0xd6, 0x09, 0x92, 0xad, 0x43, 0x02, 0x9c, 0xc2, 0x99, 0x62, 0xb3, 0xaf, 0xb4]) },
-        c2::Encoding { kind: c2::EncodingKind::Framing, param_hash: c2::Hash128([0x4e, 0x6e, 0xde, 0x7c, 0xc8, 0xf5, 0xaa, 0x52, 0xce, 0x16, 0x9f, 0x9e, 0x65, 0x67, 0x40, 0xe2]) },
-        c2::Encoding { kind: c2::EncodingKind::Handshake, param_hash: c2::Hash128([0x58, 0x80, 0x9a, 0xaf, 0x4b, 0x47, 0xd5, 0x6c, 0x69, 0xb2, 0xc1, 0xfc, 0x9d, 0x43, 0x30, 0xc1]) },
+        per_protocol::Encoding { kind: per_protocol::EncodingKind::Format, param_hash: per_protocol::Hash128([0x52, 0x18, 0x5f, 0xd6, 0x09, 0x92, 0xad, 0x43, 0x02, 0x9c, 0xc2, 0x99, 0x62, 0xb3, 0xaf, 0xb4]) },
+        per_protocol::Encoding { kind: per_protocol::EncodingKind::Framing, param_hash: per_protocol::Hash128([0x4e, 0x6e, 0xde, 0x7c, 0xc8, 0xf5, 0xaa, 0x52, 0xce, 0x16, 0x9f, 0x9e, 0x65, 0x67, 0x40, 0xe2]) },
+        per_protocol::Encoding { kind: per_protocol::EncodingKind::Handshake, param_hash: per_protocol::Hash128([0x58, 0x80, 0x9a, 0xaf, 0x4b, 0x47, 0xd5, 0x6c, 0x69, 0xb2, 0xc1, 0xfc, 0x9d, 0x43, 0x30, 0xc1]) },
     ],
 };
 
 /// `conformance::Chat`, line 0.1.0, wire number 0: `send` 1, `leave` 0
 #[doc(hidden)]
-pub const P_CONFORMANCE_CHAT: c2::ProtocolEntry<'static> = c2::ProtocolEntry {
+pub const P_CONFORMANCE_CHAT: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 0,
-    line: c2::Release::new(0, 1, 0),
-    shape_hash: c2::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
+    line: per_protocol::Release::new(0, 1, 0),
+    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
     functions: &[0, 1],
 };
 
 /// `conformance::Events`, line 0.1.0, wire number 1: `shown` 0
 #[doc(hidden)]
-pub const P_CONFORMANCE_EVENTS: c2::ProtocolEntry<'static> = c2::ProtocolEntry {
+pub const P_CONFORMANCE_EVENTS: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 1,
-    line: c2::Release::new(0, 1, 0),
-    shape_hash: c2::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
+    line: per_protocol::Release::new(0, 1, 0),
+    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
     functions: &[0],
 };
 
 /// `conformance::admin::Admin`, line 0.1.0, wire number 2: `kick` 1, `ban` 0
 #[doc(hidden)]
-pub const P_CONFORMANCE_ADMIN_ADMIN: c2::ProtocolEntry<'static> = c2::ProtocolEntry {
+pub const P_CONFORMANCE_ADMIN_ADMIN: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 2,
-    line: c2::Release::new(0, 1, 0),
-    shape_hash: c2::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
+    line: per_protocol::Release::new(0, 1, 0),
+    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
     functions: &[0, 1],
 };
 
 /// `conformance::admin::Alerts`, line 0.1.0, wire number 3: `raised` 0
 #[doc(hidden)]
-pub const P_CONFORMANCE_ADMIN_ALERTS: c2::ProtocolEntry<'static> = c2::ProtocolEntry {
+pub const P_CONFORMANCE_ADMIN_ALERTS: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 3,
-    line: c2::Release::new(0, 1, 0),
-    shape_hash: c2::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
+    line: per_protocol::Release::new(0, 1, 0),
+    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
     functions: &[0],
 };
 
-/// The `comline@2` handshake, with the parameters the package states:
-/// `scope = protocol`, `newer_consumer = degrade`, `same_version_differs = refuse`, `exchange = offer`.
-/// Its Hello lists the protocols `provided` and `called` and no others: the
-/// peer refuses a listed protocol it doesn't have, and a protocol left out is
+/// The `comline@2` handshake's parameters, as the package writes them.
+const HANDSHAKE_PARAMS: &[(&str, &str)] = &[];
+
+/// The `comline@2` handshake, listing the protocols `provided` and `called` and no others:
+/// the peer refuses a listed protocol it doesn't have, and a protocol left out is
 /// neither provided nor called on the connection.
 #[doc(hidden)]
-pub fn handshake(provided: &[c2::ProtocolEntry<'_>], called: &[c2::ProtocolEntry<'_>]) -> Comline2Handshake {
-    let params = c2::Params {
-        scope: c2::Scope::Protocol,
-        newer_consumer: c2::NewerConsumer::Degrade,
-        same_version_differs: c2::SameVersionDiffers::Refuse,
-        exchange: c2::Exchange::Offer,
-    };
-    c2::Comline2Handshake::new(params, c2::Hello::build(&HEADER, provided, called))
+pub fn handshake(provided: &[per_protocol::ProtocolEntry<'_>], called: &[per_protocol::ProtocolEntry<'_>]) -> Result<Handshake, RuntimeError> {
+    <Handshake as per_protocol::PerProtocolHandshake>::for_protocols(HANDSHAKE_PARAMS, &PACKAGE, provided, called)
 }
 
 /// The package's protocols on the connection, by wire number.
@@ -109,7 +106,7 @@ fn protocol_path(number: u16) -> &'static str {
 /// the connection's extensions.
 #[derive(Debug, Clone)]
 pub struct Negotiation {
-    pub negotiated: Negotiated,
+    pub negotiated: per_protocol::Negotiated,
     /// The last call that wasn't made because the peer can't take it.
     pub unavailable: Option<Unavailable>,
 }
@@ -123,7 +120,7 @@ pub struct Unavailable {
     pub protocol: &'static str,
     pub function: &'static str,
     /// Why the peer refused the protocol, or `None` when the peer lacks the
-    /// function (`newer_consumer = degrade`).
+    /// function.
     pub refused: Option<Reason>,
 }
 
@@ -140,13 +137,13 @@ impl ::core::error::Error for Unavailable {}
 
 /// What the connection's `comline@2` handshake agreed, if `accept` / `connect`
 /// opened it.
-pub fn negotiated<P: Peer>(peer: &mut P) -> Option<Negotiated> {
+pub fn negotiated<P: Peer>(peer: &mut P) -> Option<per_protocol::Negotiated> {
     let extensions = peer.extensions();
     extensions.get::<Negotiation>().map(|n| n.negotiated.clone())
 }
 
-/// The protocols that connected although their wire shape differs from the
-/// peer's at the same version (`same_version_differs = warn`), by path.
+/// The protocols that connected although the handshake found something to
+/// warn about, by path.
 pub fn warnings<P: Peer>(peer: &mut P) -> Vec<&'static str> {
     let extensions = peer.extensions();
     match extensions.get::<Negotiation>() {
@@ -176,7 +173,7 @@ pub fn check_call<P: Peer>(peer: &mut P, protocol: u16, function: u16, path: &'s
         Err(error) => error,
     };
     let refused = n.negotiated.protocols.iter().find(|p| p.number == protocol).and_then(|p| match p.state {
-        comline_runtime::handshake::comline2::ProtocolState::Refused { reason } => Some(reason),
+        per_protocol::ProtocolState::Refused { reason } => Some(reason),
         _ => None,
     });
     // A protocol this end doesn't have isn't refused by the peer: it's unknown.
@@ -186,27 +183,27 @@ pub fn check_call<P: Peer>(peer: &mut P, protocol: u16, function: u16, path: &'s
 }
 
 /// A protocol left out of [`Services`] or [`ClientServices`]: it isn't provided,
-/// and the `comline@2` Hello doesn't list it unless this end calls it.
+/// and the `comline@2` handshake doesn't list it unless this end calls it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Absent;
 
 /// What provides `conformance::Chat` in [`Services`]: its trait's implementor, or [`Absent`].
 #[doc(hidden)]
 pub trait ProvideConformanceChat {
-    /// Its entry in the Hello, when something provides it.
-    const ENTRY: Option<c2::ProtocolEntry<'static>>;
+    /// Its entry in the protocols the handshake lists, when something provides it.
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
     fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError>;
 }
 
 impl ProvideConformanceChat for Absent {
-    const ENTRY: Option<c2::ProtocolEntry<'static>> = None;
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
     fn provide<T: Transport>(self, _conn: &mut Connection<T>) -> Result<(), RuntimeError> {
         Ok(())
     }
 }
 
 impl<P: crate::conformance::Chat + 'static> ProvideConformanceChat for P {
-    const ENTRY: Option<c2::ProtocolEntry<'static>> = Some(P_CONFORMANCE_CHAT);
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_CHAT);
     fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError> {
         if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_CHAT.number)) {
             return Ok(());
@@ -218,20 +215,20 @@ impl<P: crate::conformance::Chat + 'static> ProvideConformanceChat for P {
 /// What provides `conformance::admin::Admin` in [`Services`]: its trait's implementor, or [`Absent`].
 #[doc(hidden)]
 pub trait ProvideConformanceAdminAdmin {
-    /// Its entry in the Hello, when something provides it.
-    const ENTRY: Option<c2::ProtocolEntry<'static>>;
+    /// Its entry in the protocols the handshake lists, when something provides it.
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
     fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError>;
 }
 
 impl ProvideConformanceAdminAdmin for Absent {
-    const ENTRY: Option<c2::ProtocolEntry<'static>> = None;
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
     fn provide<T: Transport>(self, _conn: &mut Connection<T>) -> Result<(), RuntimeError> {
         Ok(())
     }
 }
 
 impl<P: crate::conformance::admin::Admin + 'static> ProvideConformanceAdminAdmin for P {
-    const ENTRY: Option<c2::ProtocolEntry<'static>> = Some(P_CONFORMANCE_ADMIN_ADMIN);
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_ADMIN_ADMIN);
     fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError> {
         if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_ADMIN_ADMIN.number)) {
             return Ok(());
@@ -243,20 +240,20 @@ impl<P: crate::conformance::admin::Admin + 'static> ProvideConformanceAdminAdmin
 /// What provides `conformance::Events` in [`ClientServices`]: its trait's implementor, or [`Absent`].
 #[doc(hidden)]
 pub trait ProvideConformanceEvents {
-    /// Its entry in the Hello, when something provides it.
-    const ENTRY: Option<c2::ProtocolEntry<'static>>;
+    /// Its entry in the protocols the handshake lists, when something provides it.
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
     fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError>;
 }
 
 impl ProvideConformanceEvents for Absent {
-    const ENTRY: Option<c2::ProtocolEntry<'static>> = None;
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
     fn provide<T: Transport>(self, _conn: &mut Connection<T>) -> Result<(), RuntimeError> {
         Ok(())
     }
 }
 
 impl<P: crate::conformance::Events + 'static> ProvideConformanceEvents for P {
-    const ENTRY: Option<c2::ProtocolEntry<'static>> = Some(P_CONFORMANCE_EVENTS);
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_EVENTS);
     fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError> {
         if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_EVENTS.number)) {
             return Ok(());
@@ -268,20 +265,20 @@ impl<P: crate::conformance::Events + 'static> ProvideConformanceEvents for P {
 /// What provides `conformance::admin::Alerts` in [`ClientServices`]: its trait's implementor, or [`Absent`].
 #[doc(hidden)]
 pub trait ProvideConformanceAdminAlerts {
-    /// Its entry in the Hello, when something provides it.
-    const ENTRY: Option<c2::ProtocolEntry<'static>>;
+    /// Its entry in the protocols the handshake lists, when something provides it.
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
     fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError>;
 }
 
 impl ProvideConformanceAdminAlerts for Absent {
-    const ENTRY: Option<c2::ProtocolEntry<'static>> = None;
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
     fn provide<T: Transport>(self, _conn: &mut Connection<T>) -> Result<(), RuntimeError> {
         Ok(())
     }
 }
 
 impl<P: crate::conformance::admin::Alerts + 'static> ProvideConformanceAdminAlerts for P {
-    const ENTRY: Option<c2::ProtocolEntry<'static>> = Some(P_CONFORMANCE_ADMIN_ALERTS);
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_ADMIN_ALERTS);
     fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError> {
         if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_ADMIN_ALERTS.number)) {
             return Ok(());
@@ -341,9 +338,9 @@ impl<Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin> Services
         Ok(())
     }
 
-    /// The Hello entries of the protocols given.
+    /// The handshake's entries for the protocols given.
     #[doc(hidden)]
-    pub fn entries(&self) -> Vec<c2::ProtocolEntry<'static>> {
+    pub fn entries(&self) -> Vec<per_protocol::ProtocolEntry<'static>> {
         [<Chat as ProvideConformanceChat>::ENTRY, <Admin as ProvideConformanceAdminAdmin>::ENTRY].into_iter().flatten().collect()
     }
 }
@@ -399,9 +396,9 @@ impl<Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts> Cl
         Ok(())
     }
 
-    /// The Hello entries of the protocols given.
+    /// The handshake's entries for the protocols given.
     #[doc(hidden)]
-    pub fn entries(&self) -> Vec<c2::ProtocolEntry<'static>> {
+    pub fn entries(&self) -> Vec<per_protocol::ProtocolEntry<'static>> {
         [<Events as ProvideConformanceEvents>::ENTRY, <Alerts as ProvideConformanceAdminAlerts>::ENTRY].into_iter().flatten().collect()
     }
 }
@@ -411,9 +408,9 @@ impl<Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts> Cl
 /// served, for a server that calls the client first, or serves one call at
 /// a time.
 pub fn accept<T: Transport, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(transport: T, services: Services<Chat, Admin>) -> Result<Connection<T>, RuntimeError> {
-    let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_EVENTS, P_CONFORMANCE_ADMIN_ALERTS]);
+    let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_EVENTS, P_CONFORMANCE_ADMIN_ALERTS])?;
     let mut conn = comline_runtime::connection::Connection::accept_with(transport, Format::default(), comline_runtime::contract::Datagram3Framing, &mut handshake, CONNECTION_IR_HASH)?;
-    Peer::extensions(&mut conn).insert(Negotiation { negotiated: handshake.negotiated().cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")), unavailable: None });
+    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")), unavailable: None });
     services.provide_on(&mut conn)?;
     Ok(conn)
 }
@@ -427,9 +424,9 @@ pub fn serve<T: Transport, Chat: ProvideConformanceChat, Admin: ProvideConforman
 /// `services`, which the server calls. Call the server's protocols through
 /// their senders.
 pub fn connect<T: Transport, Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts>(transport: T, services: ClientServices<Events, Alerts>) -> Result<Connection<T>, RuntimeError> {
-    let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_CHAT, P_CONFORMANCE_ADMIN_ADMIN]);
+    let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_CHAT, P_CONFORMANCE_ADMIN_ADMIN])?;
     let mut conn = comline_runtime::connection::Connection::connect_with(transport, Format::default(), comline_runtime::contract::Datagram3Framing, &mut handshake, CONNECTION_IR_HASH)?;
-    Peer::extensions(&mut conn).insert(Negotiation { negotiated: handshake.negotiated().cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")), unavailable: None });
+    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")), unavailable: None });
     services.provide_on(&mut conn)?;
     Ok(conn)
 }

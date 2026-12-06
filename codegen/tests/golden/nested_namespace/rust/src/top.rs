@@ -6,4 +6,3 @@ use serde::{Deserialize, Serialize};
 pub struct Top {
     pub value: i32,
 }
-

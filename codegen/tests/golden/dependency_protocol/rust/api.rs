@@ -6,4 +6,3 @@ use serde::{Deserialize, Serialize};
 pub struct Message {
     pub greeting: crate::localdeps::greeting::Greeting,
 }
-

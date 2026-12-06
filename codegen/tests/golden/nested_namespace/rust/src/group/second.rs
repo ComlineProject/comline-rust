@@ -6,4 +6,3 @@ use serde::{Deserialize, Serialize};
 pub struct Second {
     pub first: crate::group::first::First,
 }
-
