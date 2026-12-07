@@ -86,7 +86,7 @@ const RUNTIME_REV: &str = "6a1273b7646c942f358cad992332b7e12a6d69fc";
 /// `comline-runtime` above, pointing at `comline-rust`'s own `std-extra/`
 /// (see `xtask/`, which regenerates it and is what this pin must match).
 const STD_GIT: &str = "https://github.com/ComlineProject/comline-rust";
-pub const STD_REV: &str = "fa2b4cc65cbd1b91443fd694d0df9c816f55fb51";
+pub const STD_REV: &str = "c4b2463ec55ba2a16239b438505936e3c78ece21";
 
 pub fn generate_rust(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
     // What this generator can't render at all is refused up front, every use
