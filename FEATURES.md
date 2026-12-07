@@ -24,13 +24,13 @@ What the rust generator implements, and the conformance fixtures that prove it. 
 | `lib` mode <br><sub>`lib-mode`</sub> | ✅ supported <br><sub>proven by `nested_namespace`, `external_std`</sub> |
 | `external_std` <br><sub>`external-std`</sub> | ✅ supported <br><sub>proven by `external_std`</sub> |
 | `validate_on_decode` <br><sub>`validate-on-decode`</sub> | ✅ supported <br><sub>proven by `validators_on_decode`</sub> |
-| JSON-RPC framing <br><sub>`framing-jsonrpc`</sub> | ✅ supported <br><sub>proven by `framing_jsonrpc`, `connections_jsonrpc`</sub> |
+| JSON-RPC envelope <br><sub>`envelope-jsonrpc`</sub> | ✅ supported <br><sub>proven by `envelope_jsonrpc`, `connections_jsonrpc`</sub> |
 | no handshake <br><sub>`handshake-none`</sub> | ✅ supported <br><sub>proven by `handshake_none`</sub> |
-| `datagram@3` framing <br><sub>`framing-datagram3`</sub> | ✅ supported <br><sub>proven by `framing_datagram3`, `handshake_comline2`, `connections_default` +4 more</sub> |
-| `comline@2` handshake <br><sub>`handshake-comline2`</sub> | ✅ supported <br><sub>proven by `handshake_comline2`, `connections_default`, `dependency_protocol` +3 more</sub> |
+| `comline.call@3` envelope <br><sub>`envelope-call3`</sub> | ✅ supported <br><sub>proven by `envelope_call3`, `handshake_2`, `connections_default` +4 more</sub> |
+| `comline.handshake@2` handshake <br><sub>`handshake-2`</sub> | ✅ supported <br><sub>proven by `handshake_2`, `connections_default`, `dependency_protocol` +3 more</sub> |
 | connections <br><sub>`connections`</sub> | ✅ supported <br><sub>proven by `protocol`, `error_shapes`, `validators` +14 more</sub> |
 | `async` <br><sub>`async`</sub> | ✅ supported <br><sub>proven by `connections_async`</sub> |
-| the `packed@1` format <br><sub>`format-packed`</sub> | ✅ supported <br><sub>proven by `protocol`, `error_shapes`, `validators` +12 more</sub> |
+| the `comline.packed@1` format <br><sub>`format-packed`</sub> | ✅ supported <br><sub>proven by `protocol`, `error_shapes`, `validators` +12 more</sub> |
 | the `json@1` format <br><sub>`format-json`</sub> | ✅ supported <br><sub>proven by `format_json`</sub> |
 | the `msgpack@1` format <br><sub>`format-msgpack`</sub> | ✅ supported <br><sub>proven by `format_msgpack`</sub> |
 | bounds <br><sub>`bounds`</sub> | ✅ supported <br><sub>proven by `bounds`</sub> |

@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use comline_core::schema::idl::annotations::{
-    MethodNames, IMPLICIT_HANDSHAKE, FORMAT_JSON, FRAMING_JSONRPC, HANDSHAKE_NONE,
+    MethodNames, IMPLICIT_HANDSHAKE, FORMAT_JSON, ENVELOPE_JSONRPC, HANDSHAKE_NONE,
 };
 use comline_core::schema::ir::frozen::schema_ir_hash;
 use comline_core::schema::ir::frozen::unit_items;
@@ -30,19 +30,19 @@ use crate::validate::{self, Member};
 
 use comline_codegen::collisions::{self, Derived};
 use comline_codegen::connections;
-use comline_codegen::encodings::type_of;
-use comline_codegen::facts::{FRAMING_DATAGRAM3, HANDSHAKE_COMLINE2};
+use comline_codegen::wire::type_of;
+use comline_codegen::facts::{ENVELOPE_CALL3, HANDSHAKE_2};
 use comline_codegen::modules::{NamespaceTree, TreeLayout};
 use comline_codegen::naming::{pascal, screaming_snake};
-use comline_codegen::protocol::{EncodingMapping, Packages};
+use comline_codegen::protocol::{WireMapping, Packages};
 use comline_codegen::stdlib::{self, is_std_namespace};
 use comline_codegen::symbols::{error_names, Origin, SymbolTable};
 use comline_codegen::validation::{ValidateOnDecode, Validation, Value};
 use comline_codegen::{GenerateRequest, GeneratedFile, Mode, PackageMeta};
 
-/// The request's encodings: the type each encoding maps to in Rust, by
+/// The request's wire: the type each wire entry maps to in Rust, by
 /// canonical name.
-type Encodings = BTreeMap<String, EncodingMapping>;
+type WireMappings = BTreeMap<String, WireMapping>;
 
 /// A file's bounded positions (core#98): each one's serde attribute, and the
 /// helper module they share, rendered at the end of the file.
@@ -78,8 +78,8 @@ fn uses_async_driver(source: &str) -> bool {
 /// `comline-runtime` — the crate the generated RPC code links against. Pinned
 /// by git rev (no crates.io yet); see design/runtime-repo-structure.md.
 const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
-/// The first with `datagram@3` and `comline@2`, core's defaults.
-const RUNTIME_REV: &str = "e7362217e95f8d22bbce181746562054974e659a";
+/// The first with `comline.call@3` and `comline.handshake@2`, core's defaults.
+const RUNTIME_REV: &str = "6a1273b7646c942f358cad992332b7e12a6d69fc";
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of
 /// inlined when `external_std` is on. Same git-pin shape as
@@ -93,14 +93,14 @@ pub fn generate_rust(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
     // named, before a single file is produced.
     comline_codegen::features::refuse_unsupported("rust", req, crate::SUPPORT)?;
 
-    // Every encoding the package uses (its format, each protocol's framing
+    // Every wire entry the package uses (its format, each protocol's envelope
     // and handshake) has to be mapped to a type: an unmapped one is refused
     // here, before a file is produced, never rendered as something else.
-    comline_codegen::encodings::check(req)?;
-    // A protocol addressed by wire numbers, or running `comline@2`, has the
+    comline_codegen::wire::check(req)?;
+    // A protocol addressed by wire numbers, or running `comline.handshake@2`, has the
     // facts it needs; nothing is ever numbered by position instead.
     comline_codegen::facts::check(req)?;
-    let format = type_of(&req.encodings, &req.wire_format);
+    let format = type_of(&req.wire, &req.wire_format);
     let runtime_rev = RUNTIME_REV;
     // Where the package module is: its own file in `code` mode, the crate
     // root in `lib` mode.
@@ -126,7 +126,7 @@ pub fn generate_rust(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
         collisions::check(
             namespace,
             units,
-            derived_names(units, &req.schemas, req.packages(), req.async_api, &req.encodings),
+            derived_names(units, &req.schemas, req.packages(), req.async_api, &req.wire),
         )?;
     }
     // JSON-RPC protocols sharing a connection whose bare method names one
@@ -175,7 +175,7 @@ pub fn generate_rust(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
             &model,
             req.validate_on_decode,
             req.async_api,
-            &req.encodings,
+            &req.wire,
             req,
             &package_path,
             package.as_ref(),
@@ -267,9 +267,9 @@ pub fn generate_rust(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
 
             // The package's `Services` and `serve`, at the crate root.
             let module = &package;
-            // Each mapped encoding's package the crate's code names a type
+            // Each mapped wire entry's package the crate's code names a type
             // of, unless it's a dependency already (`comline-runtime`, which
-            // the official encodings come from).
+            // the official wire come from).
             let referenced = |ty: &str| {
                 sources
                     .values()
@@ -277,9 +277,9 @@ pub fn generate_rust(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
                     .any(|s| s.contains(ty))
             };
             let mut mapped: Vec<(&str, Option<&str>)> = Vec::new();
-            let writes_json = |framing: &str| comline_codegen::encodings::writes_json(&req.encodings, framing);
-            for name in comline_codegen::encodings::used(&req.schemas, &req.wire_format, &writes_json) {
-                let mapping = &req.encodings[&name];
+            let writes_json = |envelope: &str| comline_codegen::wire::writes_json(&req.wire, envelope);
+            for name in comline_codegen::wire::used(&req.schemas, &req.wire_format, &writes_json) {
+                let mapping = &req.wire[&name];
                 if let Some(package) = &mapping.package {
                     if referenced(&mapping.type_path) && !mapped.iter().any(|(p, _)| p == package) {
                         mapped.push((package, mapping.version.as_deref()));
@@ -418,7 +418,7 @@ fn cargo_toml(
             "comline_std = {{ git = \"{STD_GIT}\", rev = \"{STD_REV}\" }}\n"
         ));
     }
-    // An encoding's implementation: a crate the mapping names, with the
+    // A wire entry's implementation: a crate the mapping names, with the
     // version it asks for (any, if it asks for none).
     for (package, version) in mapped {
         let already = deps.lines().any(|line| {
@@ -458,7 +458,7 @@ fn schema_source(
     model: &Validation,
     on_decode: ValidateOnDecode,
     async_api: bool,
-    encodings: &Encodings,
+    wire: &WireMappings,
     req: &GenerateRequest,
     package_path: &str,
     package: Option<&PackageModule>,
@@ -508,7 +508,7 @@ fn schema_source(
 
     // The names this module declares, which the names its code uses from
     // elsewhere can't be imported under (`names`).
-    let taken = declared_names(units, schemas, req.packages(), async_api, encodings);
+    let taken = declared_names(units, schemas, req.packages(), async_api, wire);
     let use_line = |path: &str, names: &[&str]| use_line(path, names, &taken, false);
 
     let mut output = String::new();
@@ -538,9 +538,9 @@ fn schema_source(
                 "Call",
                 "CallError",
                 "Dispatch",
-                "Envelope",
                 "Fault",
                 "Kind",
+                "Outcome",
                 "Reply",
                 "RuntimeError",
                 "WireFormat",
@@ -554,9 +554,9 @@ fn schema_source(
             &[
                 "Call",
                 "CallError",
-                "Envelope",
                 "Fault",
                 "Kind",
+                "Outcome",
                 "RuntimeError",
                 "WireFormat",
             ],
@@ -565,12 +565,12 @@ fn schema_source(
     if has_blocking_connection {
         output.push_str(&use_line(
             "comline_runtime::contract",
-            &["ConnectionFraming", "Peer", "ProtocolNumber"],
+            &["ConnectionEnvelope", "Peer", "ProtocolNumber"],
         ));
     } else if has_async {
         output.push_str(&use_line(
             "comline_runtime::contract",
-            &["ConnectionFraming", "ProtocolNumber"],
+            &["ConnectionEnvelope", "ProtocolNumber"],
         ));
     }
     if has_lockstep {
@@ -596,7 +596,7 @@ fn schema_source(
     // another protocol has use for the package's format.
     let needs_format = units
         .iter()
-        .any(|u| matches!(u, FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) if !writes_json(parameters, encodings)));
+        .any(|u| matches!(u, FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) if !writes_json(parameters, wire)));
     if package.is_some() {
         // The package's module defines these once, and this file refers to
         // them: what it says for the connection and for the format is the
@@ -713,7 +713,7 @@ fn schema_source(
                     model,
                     on_decode,
                     async_api,
-                    encodings,
+                    wire,
                     &file_bounds,
                     req,
                     package_path,
@@ -725,12 +725,12 @@ fn schema_source(
     }
     output.push_str(&file_bounds.helpers.borrow().render());
 
-    // The framings, format and handshake a body names by mark and no import
+    // The envelopes, format and handshake a body names by mark and no import
     // above covers.
     let extra: String = [
-        ("comline_runtime::contract", "Datagram3Framing"),
+        ("comline_runtime::contract", "Call3Envelope"),
         ("comline_runtime::format", "Json"),
-        ("comline_runtime::framing", "JsonRpcFraming"),
+        ("comline_runtime::envelope", "JsonRpcEnvelope"),
         ("comline_runtime::handshake", "NoHandshake"),
     ]
     .iter()
@@ -779,7 +779,7 @@ fn declared_names(
     schemas: &[(String, Vec<FrozenUnit>)],
     packages: Packages<'_>,
     async_api: bool,
-    encodings: &Encodings,
+    wire: &WireMappings,
 ) -> HashSet<String> {
     let own = units.iter().filter_map(|unit| match unit {
         FrozenUnit::Struct(unit_items::Struct { name, .. })
@@ -795,7 +795,7 @@ fn declared_names(
         _ => None,
     });
     own.chain(
-        derived_names(units, schemas, packages, async_api, encodings)
+        derived_names(units, schemas, packages, async_api, wire)
             .into_iter()
             .map(|derived| derived.name),
     )
@@ -1004,7 +1004,7 @@ fn derived_names(
     schemas: &[(String, Vec<FrozenUnit>)],
     packages: Packages<'_>,
     async_api: bool,
-    encodings: &Encodings,
+    wire: &WireMappings,
 ) -> Vec<Derived> {
     let mut derived = Vec::new();
     let mut any_protocol = false;
@@ -1024,7 +1024,7 @@ fn derived_names(
         any_protocol = true;
         let connection = connections::on_connection_among(schemas, packages, parameters);
         any_connection |= connection;
-        any_formatted |= !writes_json(parameters, encodings);
+        any_formatted |= !writes_json(parameters, wire);
 
         derived.push(Derived::new(
             format!("{proto}Error"),
@@ -1138,34 +1138,34 @@ fn package_module(
         return None;
     }
     let asynchronous = req.async_api;
-    let jsonrpc = package.framing == FRAMING_JSONRPC;
-    // A connection on a framing other than `datagram@2` names it.
-    let typed = jsonrpc || package.framing == FRAMING_DATAGRAM3;
+    let jsonrpc = package.envelope == ENVELOPE_JSONRPC;
+    // A connection on a envelope other than `comline.call@2` names it.
+    let typed = jsonrpc || package.envelope == ENVELOPE_CALL3;
     let unverified = package.handshake == HANDSHAKE_NONE;
-    let comline2 = package.handshake == HANDSHAKE_COMLINE2;
-    // A framing that writes JSON carries it whatever the package's format is.
-    let encodings = &req.encodings;
-    let fmt = if comline_codegen::encodings::writes_json(encodings, &package.framing) {
-        type_of(encodings, FORMAT_JSON)
+    let handshake2 = package.handshake == HANDSHAKE_2;
+    // A envelope that writes JSON carries it whatever the package's format is.
+    let wire = &req.wire;
+    let fmt = if comline_codegen::wire::writes_json(wire, &package.envelope) {
+        type_of(wire, FORMAT_JSON)
     } else {
         "Format"
     };
-    let jsonrpc_framing = if typed {
-        type_of(encodings, &package.framing)
+    let jsonrpc_envelope = if typed {
+        type_of(wire, &package.envelope)
     } else {
         ""
     };
-    let comline_handshake = if typed && !unverified && !comline2 {
-        type_of(encodings, &package.handshake)
+    let comline_handshake = if typed && !unverified && !handshake2 {
+        type_of(wire, &package.handshake)
     } else {
         ""
     };
-    // A handshake that's neither `comline@1` nor `none` runs through
-    // `accept_with` / `connect_with` whatever the framing is; those two keep
+    // A handshake that's neither `comline.handshake@1` nor `none` runs through
+    // `accept_with` / `connect_with` whatever the envelope is; those two keep
     // the constructors they always had.
-    let custom = (package.handshake != IMPLICIT_HANDSHAKE && !unverified && !comline2)
-        .then(|| type_of(encodings, &package.handshake));
-    let framing_ty = type_of(encodings, &package.framing);
+    let custom = (package.handshake != IMPLICIT_HANDSHAKE && !unverified && !handshake2)
+        .then(|| type_of(wire, &package.handshake));
+    let envelope_ty = type_of(wire, &package.envelope);
     // What the module imports, by the name its text uses: the connection's
     // own type is `Connection`, so the runtime's is reached by its path.
     let (conn, transport_ty, peer_ty, dispatcher, bound, (awaited, fn_kw)) = if asynchronous {
@@ -1189,28 +1189,28 @@ fn package_module(
     };
     let open = |side: &str| -> String {
         let value = format!("{fmt}::default()");
-        if comline2 {
+        if handshake2 {
             // `handshake`, set up by the caller: its outcome is kept.
             return format!(
-                "{conn}::{side}_with(transport, {value}, {framing_ty}, &mut handshake, CONNECTION_IR_HASH){awaited}?"
+                "{conn}::{side}_with(transport, {value}, {envelope_ty}, &mut handshake, CONNECTION_IR_HASH){awaited}?"
             );
         }
         match (typed, unverified, asynchronous) {
             // A custom handshake runs through `_with`, blocking or async.
             (false, false, _) if custom.is_some() => format!(
-                "{conn}::{side}_with(transport, {value}, {framing_ty}, &mut {}, CONNECTION_IR_HASH){awaited}?",
+                "{conn}::{side}_with(transport, {value}, {envelope_ty}, &mut {}, CONNECTION_IR_HASH){awaited}?",
                 custom.unwrap_or_default()
             ),
             (false, false, _) => format!("{conn}::{side}(transport, {value}, CONNECTION_IR_HASH){awaited}?"),
             (false, true, _) => format!("{conn}::new_unverified(transport, {value})"),
             (true, false, false) => format!(
-                "{conn}::{side}_with(transport, {value}, {jsonrpc_framing}, &mut {comline_handshake}, CONNECTION_IR_HASH)?"
+                "{conn}::{side}_with(transport, {value}, {jsonrpc_envelope}, &mut {comline_handshake}, CONNECTION_IR_HASH)?"
             ),
             (true, false, true) if custom.is_some() => format!(
-                "{conn}::{side}_with(transport, {value}, {jsonrpc_framing}, &mut {comline_handshake}, CONNECTION_IR_HASH).await?"
+                "{conn}::{side}_with(transport, {value}, {jsonrpc_envelope}, &mut {comline_handshake}, CONNECTION_IR_HASH).await?"
             ),
-            (true, false, true) => format!("{conn}::handshake(transport, {value}, {jsonrpc_framing}, CONNECTION_IR_HASH).await?"),
-            (true, true, _) => format!("{conn}::with_framing_unverified(transport, {value}, {jsonrpc_framing})"),
+            (true, false, true) => format!("{conn}::handshake(transport, {value}, {jsonrpc_envelope}, CONNECTION_IR_HASH).await?"),
+            (true, true, _) => format!("{conn}::with_envelope_unverified(transport, {value}, {jsonrpc_envelope})"),
         }
     };
 
@@ -1223,14 +1223,14 @@ fn package_module(
         transport_ty.into(),
     ];
     let mut imports: Vec<String> = Vec::new();
-    if comline2 {
+    if handshake2 {
         contract.extend(["Reason"]);
         reserved.extend(
             [
                 peer_ty,
                 "Reason",
                 "Negotiated",
-                "Comline2Handshake",
+                "Handshake2",
                 "c2",
                 "Negotiation",
                 "Unavailable",
@@ -1248,14 +1248,14 @@ fn package_module(
         [one] => format!("use comline_runtime::contract::{one};"),
         _ => format!("use comline_runtime::contract::{{{}}};", contract.join(", ")),
     });
-    if comline2 {
+    if handshake2 {
         imports.push(
-            "use comline_runtime::handshake::comline2::{self as c2, Comline2Handshake, Negotiated};".into(),
+            "use comline_runtime::handshake::v2::{self as c2, Handshake2, Negotiated};".into(),
         );
     }
     imports.push(format!("use comline_runtime::transport::{transport_ty};"));
     if typed {
-        reserved.push("Framing".into());
+        reserved.push("Envelope".into());
     }
     let mut l: Vec<String> = imports;
     l.push(String::new());
@@ -1274,10 +1274,10 @@ fn package_module(
     // names it as `Connection<Tcp>`.
     if typed {
         l.push(format!(
-            "/// The framing the package's connection runs on (`{}`).",
-            package.framing
+            "/// The envelope the package's connection runs on (`{}`).",
+            package.envelope
         ));
-        l.push(format!("pub type Framing = {jsonrpc_framing};"));
+        l.push(format!("pub type Envelope = {jsonrpc_envelope};"));
         l.push(String::new());
     }
     l.push(
@@ -1286,21 +1286,21 @@ fn package_module(
     );
     if typed {
         l.push(format!(
-            "/// return, written `Connection<Tcp>`: {} over [`Framing`].",
+            "/// return, written `Connection<Tcp>`: {} over [`Envelope`].",
             if fmt == "Format" {
                 "[`Format`]"
             } else {
                 "JSON"
             }
         ));
-        l.push(format!("pub type Connection<T> = {conn}<T, {fmt}, Framing>;"));
+        l.push(format!("pub type Connection<T> = {conn}<T, {fmt}, Envelope>;"));
     } else {
-        l.push("/// return, written `Connection<Tcp>`: [`Format`] over the default framing.".into());
+        l.push("/// return, written `Connection<Tcp>`: [`Format`] over the default envelope.".into());
         l.push(format!("pub type Connection<T> = {conn}<T, {fmt}>;"));
     }
     l.push(String::new());
-    if comline2 {
-        comline2_items(req, &package, asynchronous, &mut l).ok()?;
+    if handshake2 {
+        handshake2_items(req, &package, asynchronous, &mut l).ok()?;
     }
 
     // What may stand for each protocol in `Services` / `ClientServices`: a
@@ -1366,8 +1366,8 @@ fn package_module(
         "/// A protocol left out of {}: it isn't provided,",
         sides_of(!server.is_empty(), !client.is_empty())
     ));
-    if comline2 {
-        l.push("/// and the `comline@2` Hello doesn't list it unless this end calls it.".into());
+    if handshake2 {
+        l.push("/// and the `comline.handshake@2` Hello doesn't list it unless this end calls it.".into());
     } else {
         l.push("/// and the connection has no dispatcher for it.".into());
     }
@@ -1390,7 +1390,7 @@ fn package_module(
         ));
         l.push("#[doc(hidden)]".into());
         l.push(format!("pub trait {slot} {{"));
-        if comline2 {
+        if handshake2 {
             l.push("    /// Its entry in the Hello, when something provides it.".into());
             l.push("    const ENTRY: $Option<c2::ProtocolEntry<'static>>;".into());
         }
@@ -1400,7 +1400,7 @@ fn package_module(
         l.push("}".into());
         l.push(String::new());
         l.push(format!("impl {slot} for Absent {{"));
-        if comline2 {
+        if handshake2 {
             l.push("    const ENTRY: $Option<c2::ProtocolEntry<'static>> = $None;".into());
         }
         l.push(format!(
@@ -1411,7 +1411,7 @@ fn package_module(
         l.push("}".into());
         l.push(String::new());
         l.push(format!("impl<P: {path}{bound}> {slot} for P {{"));
-        if comline2 {
+        if handshake2 {
             l.push(format!(
                 "    const ENTRY: $Option<c2::ProtocolEntry<'static>> = $Some({});",
                 entry_const(&p.namespace, &p.name)
@@ -1420,7 +1420,7 @@ fn package_module(
         l.push(format!(
             "    fn provide<T: {transport_ty}>(self, conn: &mut Connection<T>) -> $Result<(), RuntimeError> {{"
         ));
-        if comline2 {
+        if handshake2 {
             // A protocol the peer refused isn't registered: nothing will call
             // it, and `provide` would fail. With no Hello there's nothing to
             // check against.
@@ -1532,10 +1532,10 @@ fn package_module(
             "    /// Provide every protocol given on `conn`: the peer's calls to them come here."
                 .into(),
         );
-        if comline2 {
+        if handshake2 {
             l.push("    /// The protocols left [`Absent`] aren't provided, and neither is one the".into());
             l.push(
-                "    /// `comline@2` handshake didn't accept (the peer refused it): it is skipped."
+                "    /// `comline.handshake@2` handshake didn't accept (the peer refused it): it is skipped."
                     .into(),
             );
         } else {
@@ -1553,7 +1553,7 @@ fn package_module(
         }
         l.push("        $Ok(())".into());
         l.push("    }".into());
-        if comline2 {
+        if handshake2 {
             l.push(String::new());
             l.push("    /// The Hello entries of the protocols given.".into());
             l.push("    #[doc(hidden)]".into());
@@ -1599,7 +1599,7 @@ fn package_module(
                 side: &Option<Side>,
                 open: String,
                 called: &[connections::Provided]| {
-        if comline2 {
+        if handshake2 {
             let provided = if side.is_some() {
                 "&services.entries()"
             } else {
@@ -1693,8 +1693,8 @@ fn package_module(
     // What the package's user is pointed at, first.
     let mut docs: Vec<String> = vec![
         format!(
-            "The package's protocols share one connection: `{}` framing, the `{}` handshake. To use it:",
-            package.framing, package.handshake
+            "The package's protocols share one connection: `{}` envelope, the `{}` handshake. To use it:",
+            package.envelope, package.handshake
         ),
         String::new(),
     ];
@@ -1763,8 +1763,8 @@ fn package_module(
     docs.push(format!(
         "- To provide only some of a side's protocols, start from {} and add each with its `with_` method, or write [`Absent`] in the fields left out. {}",
         subset.join(" or "),
-        if comline2 {
-            "The `comline@2` Hello then lists what is provided and every protocol of the other side this end calls, and a protocol it doesn't list isn't on the connection."
+        if handshake2 {
+            "The `comline.handshake@2` Hello then lists what is provided and every protocol of the other side this end calls, and a protocol it doesn't list isn't on the connection."
         } else {
             "The connection then has a dispatcher for those only."
         }
@@ -1968,18 +1968,18 @@ fn entry_const(namespace: &str, name: &str) -> String {
     format!("P_{}", path.join("_"))
 }
 
-/// The package module's `comline@2` items: this end's Hello as the facts it
+/// The package module's `comline.handshake@2` items: this end's Hello as the facts it
 /// is built from (the header, and one entry per protocol), `handshake()`
 /// which builds it from the protocols provided and called, and what senders
 /// check each call against.
-fn comline2_items(
+fn handshake2_items(
     req: &GenerateRequest,
     package: &connections::PackageConnection,
     asynchronous: bool,
     l: &mut Vec<String>,
 ) -> Result<()> {
     let parts = comline_codegen::facts::hello_parts(req, package)?;
-    let params = comline_codegen::facts::Comline2Params::of(&package.handshake_value);
+    let params = comline_codegen::facts::Handshake2Params::of(&package.handshake_value);
     let facts = req.facts.as_ref().expect("hello_parts() had facts");
     let hash = |bytes: &[u8; 16]| -> String {
         let bytes: Vec<String> = bytes.iter().map(|b| format!("{b:#04x}")).collect();
@@ -1989,11 +1989,11 @@ fn comline2_items(
         format!("c2::Release::new({major}, {minor}, {patch})")
     };
     l.push(format!(
-        "/// What this end's `comline@2` Hello holds whichever protocols it lists: version {} of",
+        "/// What this end's `comline.handshake@2` Hello holds whichever protocols it lists: version {} of",
         facts.version
     ));
     l.push(format!(
-        "/// package `{}`, as its history records it, and the connection's encodings.",
+        "/// package `{}`, as its history records it, and the connection's wire entries.",
         facts.id.as_deref().unwrap_or_default()
     ));
     l.push(
@@ -2009,16 +2009,16 @@ fn comline2_items(
     l.push(format!("    package_id: {},", hash(&parts.package)));
     l.push(format!("    version: {},", release(parts.version)));
     l.push(format!("    pre: {:?},", parts.pre));
-    l.push("    encodings: &[".into());
-    for encoding in &parts.encodings {
-        let kind = match encoding.kind {
+    l.push("    wire: &[".into());
+    for entry in &parts.wire_entries {
+        let kind = match entry.kind {
             0 => "Format",
-            1 => "Framing",
+            1 => "Envelope",
             _ => "Handshake",
         };
         l.push(format!(
-            "        c2::Encoding {{ kind: c2::EncodingKind::{kind}, param_hash: {} }},",
-            hash(&encoding.hash)
+            "        c2::WireEntry {{ kind: c2::WireKind::{kind}, param_hash: {} }},",
+            hash(&entry.hash)
         ));
     }
     l.push("    ],".into());
@@ -2051,7 +2051,7 @@ fn comline2_items(
         l.push(String::new());
     }
     let variant = |v: &str| pascal(v);
-    l.push("/// The `comline@2` handshake, with the parameters the package states:".into());
+    l.push("/// The `comline.handshake@2` handshake, with the parameters the package states:".into());
     l.push(format!(
         "/// `scope = {}`, `newer_consumer = {}`, `same_version_differs = {}`, `exchange = {}`.",
         params.scope, params.newer_consumer, params.same_version_differs, params.exchange
@@ -2060,7 +2060,7 @@ fn comline2_items(
     l.push("/// peer refuses a listed protocol it doesn't have, and a protocol left out is".into());
     l.push("/// neither provided nor called on the connection.".into());
     l.push("#[doc(hidden)]".into());
-    l.push("pub fn handshake(provided: &[c2::ProtocolEntry<'_>], called: &[c2::ProtocolEntry<'_>]) -> Comline2Handshake {".into());
+    l.push("pub fn handshake(provided: &[c2::ProtocolEntry<'_>], called: &[c2::ProtocolEntry<'_>]) -> Handshake2 {".into());
     l.push("    let params = c2::Params {".into());
     l.push(format!(
         "        scope: c2::Scope::{},",
@@ -2080,7 +2080,7 @@ fn comline2_items(
     ));
     l.push("    };".into());
     l.push(
-        "    c2::Comline2Handshake::new(params, c2::Hello::build(&HEADER, provided, called))"
+        "    c2::Handshake2::new(params, c2::Hello::build(&HEADER, provided, called))"
             .into(),
     );
     l.push("}".into());
@@ -2108,7 +2108,7 @@ fn comline2_items(
     );
     l.push("}".into());
     l.push(String::new());
-    l.push("/// What the `comline@2` handshake agreed, which `accept` / `connect` keep in".into());
+    l.push("/// What the `comline.handshake@2` handshake agreed, which `accept` / `connect` keep in".into());
     l.push("/// the connection's extensions.".into());
     l.push("#[derive(Debug, Clone)]".into());
     l.push("pub struct Negotiation {".into());
@@ -2160,7 +2160,7 @@ fn comline2_items(
         "check_call"
     };
     l.push(
-        "/// What the connection's `comline@2` handshake agreed, if `accept` / `connect`".into(),
+        "/// What the connection's `comline.handshake@2` handshake agreed, if `accept` / `connect`".into(),
     );
     l.push("/// opened it.".into());
     l.push(format!(
@@ -2215,7 +2215,7 @@ fn comline2_items(
     l.push("    };".into());
     l.push("    let refused = n.negotiated.protocols.iter().find(|p| p.number == protocol).and_then(|p| match p.state {".into());
     l.push(
-        "        comline_runtime::handshake::comline2::ProtocolState::Refused { reason } => $Some(reason),"
+        "        comline_runtime::handshake::v2::ProtocolState::Refused { reason } => $Some(reason),"
             .into(),
     );
     l.push("        _ => $None,".into());
@@ -2298,7 +2298,7 @@ impl Arg {
 
 struct FnInfo {
     /// The number a call to it carries: its position, or its wire number
-    /// under a framing that calls by number.
+    /// under a envelope that calls by number.
     call: u16,
     /// What a call names it on the wire, and the call table holds: the
     /// schema's name, or under JSON-RPC's qualified method names
@@ -2347,29 +2347,29 @@ impl FnInfo {
     }
 }
 
-/// The `Framing` a protocol's generated `connect` / `serve` helpers wire up.
-struct FramingChoice {
-    /// The framing type as the code names it: a mark (`names`) for one the
-    /// generator imports, e.g. `$JsonRpcFraming`.
+/// The `Envelope` a protocol's generated `connect` / `serve` helpers wire up.
+struct EnvelopeChoice {
+    /// The envelope type as the code names it: a mark (`names`) for one the
+    /// generator imports, e.g. `$JsonRpcEnvelope`.
     ty: String,
-    /// Its path, e.g. `comline_runtime::framing::JsonRpcFraming`: what a doc
+    /// Its path, e.g. `comline_runtime::envelope::JsonRpcEnvelope`: what a doc
     /// says, which imports nothing.
     path: String,
-    /// `true` for anything but the datagram default — those helpers pass the
-    /// framing explicitly (`Client::connect_with_framing` / `Server::with_framing`)
+    /// `true` for anything but the `comline.call@1` and `@2` default — those helpers pass the
+    /// envelope explicitly (`Client::connect_with_envelope` / `Server::with_envelope`)
     /// and the `Client` alias carries it as its third type parameter.
     explicit: bool,
 }
 
-/// Map one framing, by canonical name, to its choice: the type it maps to
-/// in the request's encodings, which `encodings::check` has vouched for.
-/// Every framing but the datagram ones is passed explicitly.
-fn framing_for(name: &str, encodings: &Encodings) -> FramingChoice {
-    use comline_core::schema::idl::annotations::{FRAMING_DATAGRAM, FRAMING_DATAGRAM2};
-    FramingChoice {
-        ty: names::mark(type_of(encodings, name)),
-        path: type_of(encodings, name).to_string(),
-        explicit: name != FRAMING_DATAGRAM && name != FRAMING_DATAGRAM2,
+/// Map one envelope, by canonical name, to its choice: the type it maps to
+/// in the request's wire, which `wire::check` has vouched for.
+/// Every envelope but the `comline.call` ones is passed explicitly.
+fn envelope_for(name: &str, wire: &WireMappings) -> EnvelopeChoice {
+    use comline_core::schema::idl::annotations::{ENVELOPE_CALL1, ENVELOPE_CALL2};
+    EnvelopeChoice {
+        ty: names::mark(type_of(wire, name)),
+        path: type_of(wire, name).to_string(),
+        explicit: name != ENVELOPE_CALL1 && name != ENVELOPE_CALL2,
     }
 }
 
@@ -2381,7 +2381,7 @@ const NO_HANDSHAKE: &str = "$NoHandshake";
 ///
 /// The reasons are the ones the protocol was frozen with
 /// ([`unverified::frozen_reasons`]); nothing is recomputed from the
-/// encodings, which a request doesn't carry.
+/// wire, which a request doesn't carry.
 fn unverified_doc(parameters: &[FrozenUnit]) -> Vec<String> {
     let set = unverified::frozen_set(parameters);
     if set.is_empty() {
@@ -2415,30 +2415,30 @@ fn no_handshake_of(parameters: &[FrozenUnit]) -> bool {
     annotation(parameters, "handshake").as_deref() == Some(HANDSHAKE_NONE)
 }
 
-/// The type of a protocol's handshake when it's neither `comline@1` nor
+/// The type of a protocol's handshake when it's neither `comline.handshake@1` nor
 /// `none`: a namespaced one, as mapped. Those two keep their own paths (the
-/// runtime's `comline@1` constructors, and `NoHandshake`), so what's
+/// runtime's `comline.handshake@1` constructors, and `NoHandshake`), so what's
 /// generated for them doesn't change.
-fn custom_handshake<'a>(parameters: &[FrozenUnit], encodings: &'a Encodings) -> Option<&'a str> {
+fn custom_handshake<'a>(parameters: &[FrozenUnit], wire: &'a WireMappings) -> Option<&'a str> {
     let name = connections::handshake_name(parameters);
-    (name != IMPLICIT_HANDSHAKE && name != HANDSHAKE_NONE).then(|| type_of(encodings, &name))
+    (name != IMPLICIT_HANDSHAKE && name != HANDSHAKE_NONE).then(|| type_of(wire, &name))
 }
 
-fn framing_choice(parameters: &[FrozenUnit], encodings: &Encodings) -> FramingChoice {
-    framing_for(&connections::framing_name(parameters), encodings)
+fn envelope_choice(parameters: &[FrozenUnit], wire: &WireMappings) -> EnvelopeChoice {
+    envelope_for(&connections::envelope_name(parameters), wire)
 }
 
-/// Whether a protocol's framing writes JSON, which it carries whatever the
+/// Whether a protocol's envelope writes JSON, which it carries whatever the
 /// package's format is.
-fn writes_json(parameters: &[FrozenUnit], encodings: &Encodings) -> bool {
-    comline_codegen::encodings::writes_json(encodings, &connections::framing_name(parameters))
+fn writes_json(parameters: &[FrozenUnit], wire: &WireMappings) -> bool {
+    comline_codegen::wire::writes_json(wire, &connections::envelope_name(parameters))
 }
 
-/// What a protocol's helpers encode with: JSON on a framing that writes it,
+/// What a protocol's helpers encode with: JSON on a envelope that writes it,
 /// the package's `Format` otherwise.
-fn format_of<'a>(parameters: &[FrozenUnit], encodings: &'a Encodings) -> &'a str {
-    if writes_json(parameters, encodings) {
-        type_of(encodings, FORMAT_JSON)
+fn format_of<'a>(parameters: &[FrozenUnit], wire: &'a WireMappings) -> &'a str {
+    if writes_json(parameters, wire) {
+        type_of(wire, FORMAT_JSON)
     } else {
         "Format"
     }
@@ -2447,7 +2447,7 @@ fn format_of<'a>(parameters: &[FrozenUnit], encodings: &'a Encodings) -> &'a str
 /// What a dispatcher's `provide_on` documents about its `Result`: the same on
 /// every connection, blocking or async.
 const PROVIDE_ERRORS: [&str; 3] = [
-    "    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline@2`",
+    "    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline.handshake@2`",
     "    /// handshake that didn't accept this protocol: the Hello didn't list it, or the",
     "    /// peer refused it. A connection opened without one accepts it.",
 ];
@@ -2464,13 +2464,13 @@ fn protocol(
     model: &Validation,
     on_decode: ValidateOnDecode,
     async_api: bool,
-    encodings: &Encodings,
+    wire: &WireMappings,
     file_bounds: &FileBounds,
     req: &GenerateRequest,
     package_path: &str,
     package: Option<&PackageModule>,
 ) -> Result<String> {
-    let framing = framing_choice(parameters, encodings);
+    let envelope = envelope_choice(parameters, wire);
     // On a connection: handlers take the peer, the dispatcher is provided
     // on a `Connection`, and a sender calls through any `Peer`.
     let connection = connections::on_connection_among(schemas, req.packages(), parameters);
@@ -2478,7 +2478,7 @@ fn protocol(
     // `AsyncConnection`, and an `AsyncSender` calling through any
     // `AsyncPeer`. Only a connection protocol has an async form.
     let asynchronous = connection && async_api;
-    let custom = custom_handshake(parameters, encodings);
+    let custom = custom_handshake(parameters, wire);
     // The package's `Services` provides it on the connection, so the
     // dispatcher is what a reader needn't see: it stays `pub`, for the one
     // who provides a protocol by hand.
@@ -2488,15 +2488,15 @@ fn protocol(
     // How the dispatcher's doc says to open the connection it's provided on:
     // the side that provides it accepts, or for a client-provided protocol,
     // dials.
-    let open = match (framing.explicit, no_handshake_of(parameters), asynchronous) {
+    let open = match (envelope.explicit, no_handshake_of(parameters), asynchronous) {
         (_, false, false) if custom.is_some() => format!(
             "`$Connection::accept_with(transport, format, {}, &mut {}, CONNECTION_IR_HASH)`",
-            framing.path,
+            envelope.path,
             custom.unwrap_or_default()
         ),
         (_, false, true) if custom.is_some() => format!(
             "`$AsyncConnection::accept_with(transport, format, {}, &mut {}, CONNECTION_IR_HASH)`",
-            framing.path,
+            envelope.path,
             custom.unwrap_or_default()
         ),
         (_, true, false) => "`$Connection::accept_with` and `NoHandshake` (`@handshake = \"none\"`)".to_string(),
@@ -2504,11 +2504,11 @@ fn protocol(
         (false, false, false) => "`$Connection::accept(transport, format, CONNECTION_IR_HASH)`".to_string(),
         (false, false, true) => "`$AsyncConnection::accept(transport, format, CONNECTION_IR_HASH)`".to_string(),
         (true, false, false) => format!(
-            "`$Connection::accept_with(transport, format, {}, &mut ComlineHandshake, CONNECTION_IR_HASH)`",
-            framing.path
+            "`$Connection::accept_with(transport, format, {}, &mut Handshake1, CONNECTION_IR_HASH)`",
+            envelope.path
         ),
         (true, false, true) => {
-            format!("`$AsyncConnection::handshake(transport, format, {}, CONNECTION_IR_HASH)`", framing.path)
+            format!("`$AsyncConnection::handshake(transport, format, {}, CONNECTION_IR_HASH)`", envelope.path)
         }
     };
     let open = if connections::Provider::of(parameters) == connections::Provider::Client {
@@ -2516,12 +2516,12 @@ fn protocol(
     } else {
         open
     };
-    let open = if connection && connections::handshake_name(parameters) == HANDSHAKE_COMLINE2 {
-        "the package's `accept` / `serve` / `connect`, which run `comline@2` with this package's facts".to_string()
+    let open = if connection && connections::handshake_name(parameters) == HANDSHAKE_2 {
+        "the package's `accept` / `serve` / `connect`, which run `comline.handshake@2` with this package's facts".to_string()
     } else {
         format!("{open}, or let the package's `serve` / `connect` do it")
     };
-    // A framing that names its calls does so bare, or qualified by protocol.
+    // A envelope that names its calls does so bare, or qualified by protocol.
     let method_names = MethodNames::of_protocol(parameters);
     // On a connection: the number its frames carry, and each call's.
     let addressing = if connection {
@@ -2533,7 +2533,7 @@ fn protocol(
     };
     let number = addressing.as_ref().map_or(0, |a| a.protocol);
     let by_id = addressing.as_ref().is_some_and(|a| a.by_id);
-    // Under `comline@2`, what a call is checked by before it's sent: the
+    // Under `comline.handshake@2`, what a call is checked by before it's sent: the
     // function's wire number, and its name for the message when it can't be.
     let checks: Vec<Option<(u16, String)>> = functions
         .iter()
@@ -2855,7 +2855,7 @@ fn protocol(
         l.push("    ///".into());
         l.extend(PROVIDE_ERRORS.map(String::from));
         l.push(
-            "    pub fn provide_on<T: $Transport, W: $WireFormat, F: $ConnectionFraming>(".into(),
+            "    pub fn provide_on<T: $Transport, W: $WireFormat, F: $ConnectionEnvelope>(".into(),
         );
         l.push("        self,".into());
         l.push("        conn: &mut $Connection<T, W, F>,".into());
@@ -2869,7 +2869,7 @@ fn protocol(
         if no_handshake {
             l.push("    /// Serve this protocol over `transport`. No handshake runs".into());
             l.push(
-                "    /// (`@handshake = \"none\"`): nothing checks the peer's schema or encoding."
+                "    /// (`@handshake = \"none\"`): nothing checks the peer's schema or wire entries."
                     .into(),
             );
         } else if let Some(handshake) = custom {
@@ -2881,11 +2881,11 @@ fn protocol(
         } else {
             l.push("    /// Serve this protocol over `transport`, running the connection".into());
             l.push(
-                "    /// handshake (`IR_HASH` + `format`'s and the framing's names) against".into(),
+                "    /// handshake (`IR_HASH` + `format`'s and the envelope's names) against".into(),
             );
             l.push("    /// the peer first.".into());
         }
-        let format = format_of(parameters, encodings);
+        let format = format_of(parameters, wire);
         l.push(format!(
             "    /// Encodes with `{}`.",
             format.rsplit("::").next().unwrap_or(format)
@@ -2902,9 +2902,9 @@ fn protocol(
             "    pub fn serve_with_format<T: $Transport, W: $WireFormat>(self, transport: &mut T, format: W)".into(),
         );
         l.push("    -> $Result<(), $RuntimeError> {".into());
-        let server = if framing.explicit {
-            l.push(format!("        let framing = {};", framing.ty));
-            "$Server::with_framing(self, format, framing)"
+        let server = if envelope.explicit {
+            l.push(format!("        let envelope = {};", envelope.ty));
+            "$Server::with_envelope(self, format, envelope)"
         } else {
             "$Server::new(self, format)"
         };
@@ -2947,8 +2947,8 @@ fn protocol(
         l.push("        Self(peer)".into());
         l.push("    }".into());
     } else {
-        let client_ty = if framing.explicit {
-            format!("$Client<T, W, {}>", framing.ty)
+        let client_ty = if envelope.explicit {
+            format!("$Client<T, W, {}>", envelope.ty)
         } else {
             "$Client<T, W>".to_string()
         };
@@ -2971,19 +2971,19 @@ fn protocol(
         l.push("    /// [`connect`](Self::connect), encoding with `format`.".into());
         l.push("    pub fn connect_with_format(transport: T, format: W) -> $Result<Self, $RuntimeError> {".into());
         if let Some(handshake) = no_handshake.then_some(NO_HANDSHAKE).or(custom) {
-            let framing_expr = if framing.explicit {
-                l.push(format!("        let framing = {};", framing.ty));
-                "framing"
+            let envelope_expr = if envelope.explicit {
+                l.push(format!("        let envelope = {};", envelope.ty));
+                "envelope"
             } else {
-                framing.ty.as_str()
+                envelope.ty.as_str()
             };
             l.push(format!(
-                "        $Ok(Self($Client::connect_with(transport, format, {framing_expr}, &mut {handshake}, IR_HASH)?))"
+                "        $Ok(Self($Client::connect_with(transport, format, {envelope_expr}, &mut {handshake}, IR_HASH)?))"
             ));
-        } else if framing.explicit {
-            l.push(format!("        let framing = {};", framing.ty));
+        } else if envelope.explicit {
+            l.push(format!("        let envelope = {};", envelope.ty));
             l.push(
-                "        $Ok(Self($Client::connect_with_framing(transport, format, framing, IR_HASH)?))"
+                "        $Ok(Self($Client::connect_with_envelope(transport, format, envelope, IR_HASH)?))"
                     .into(),
             );
         } else {
@@ -3005,8 +3005,8 @@ fn protocol(
             }
             None => "&()".to_string(),
         };
-        // Both addresses — the framing picks (ordinal for datagram, name for
-        // a name-oriented framing like JSON-RPC, wire number for one that
+        // Both addresses — the envelope picks (ordinal for `comline.call@1`/`@2`, name for
+        // a name-oriented envelope like JSON-RPC, wire number for one that
         // calls by number).
         let addr = format!("$Call::new({}, \"{}\")", f.call, f.method);
         let check = check_line(i, "&mut *self.0", false);
@@ -3038,11 +3038,11 @@ fn protocol(
         l.push(format!("        let (reply, fmt) = {call}?;"));
         l.push("        match reply {".into());
         l.push(
-            format!("            $Envelope::Ok(payload) => fmt.decode(payload){}.map_err($CallError::Runtime),", f.unwrap_return()),
+            format!("            $Outcome::Ok(payload) => fmt.decode(payload){}.map_err($CallError::Runtime),", f.unwrap_return()),
         );
         for (ord, err) in &f.throws {
             l.push(format!(
-                "            $Envelope::Err {{ id: {ord}u16, body }} => {{"
+                "            $Outcome::Err {{ id: {ord}u16, body }} => {{"
             ));
             l.push(format!("                let e: {err} = fmt.decode(body)?;"));
             l.push(format!(
@@ -3052,11 +3052,11 @@ fn protocol(
             l.push("            }".into());
         }
         l.push(
-            "            $Envelope::Err { id, .. } => $Err($CallError::Runtime($RuntimeError::Remote { id })),"
+            "            $Outcome::Err { id, .. } => $Err($CallError::Runtime($RuntimeError::Remote { id })),"
                 .into(),
         );
         l.push(
-            "            $Envelope::Fault => $Err($CallError::Runtime($RuntimeError::Provider)),"
+            "            $Outcome::Fault => $Err($CallError::Runtime($RuntimeError::Provider)),"
                 .into(),
         );
         l.push("        }".into());
@@ -3066,7 +3066,7 @@ fn protocol(
     l.push(String::new());
     if !connection {
         // The package's format, without naming it at every call.
-        let format = format_of(parameters, encodings);
+        let format = format_of(parameters, wire);
         l.push(format!(
             "impl<T: $Transport> {proto}Client<T, {}> {{",
             names::mark(format)
@@ -3165,7 +3165,7 @@ fn async_dispatcher(
     l.push("    where".into());
     l.push("        T: $AsyncTransport,".into());
     l.push("        W: $WireFormat + Send + Sync + 'static,".into());
-    l.push("        F: $ConnectionFraming + Send + Sync + 'static,".into());
+    l.push("        F: $ConnectionEnvelope + Send + Sync + 'static,".into());
     l.push("    {".into());
     l.push("        conn.provide(Self::PROTOCOL, self)".into());
     l.push("    }".into());
@@ -3248,11 +3248,11 @@ fn async_sender(
         };
         l.push(format!("        let reply = {call}.await?;"));
         l.push("        let fmt = self.0.format();".into());
-        l.push("        match reply.envelope() {".into());
-        l.push(format!("            $Envelope::Ok(payload) => fmt.decode(payload){}.map_err($CallError::Runtime),", f.unwrap_return()));
+        l.push("        match reply.outcome() {".into());
+        l.push(format!("            $Outcome::Ok(payload) => fmt.decode(payload){}.map_err($CallError::Runtime),", f.unwrap_return()));
         for (ord, err) in &f.throws {
             l.push(format!(
-                "            $Envelope::Err {{ id: {ord}u16, body }} => {{"
+                "            $Outcome::Err {{ id: {ord}u16, body }} => {{"
             ));
             l.push(format!("                let e: {err} = fmt.decode(body)?;"));
             l.push(format!(
@@ -3261,9 +3261,9 @@ fn async_sender(
             ));
             l.push("            }".into());
         }
-        l.push("            $Envelope::Err { id, .. } => $Err($CallError::Runtime($RuntimeError::Remote { id })),".into());
+        l.push("            $Outcome::Err { id, .. } => $Err($CallError::Runtime($RuntimeError::Remote { id })),".into());
         l.push(
-            "            $Envelope::Fault => $Err($CallError::Runtime($RuntimeError::Provider)),"
+            "            $Outcome::Fault => $Err($CallError::Runtime($RuntimeError::Provider)),"
                 .into(),
         );
         l.push("        }".into());

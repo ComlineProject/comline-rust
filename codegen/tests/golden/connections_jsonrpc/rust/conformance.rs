@@ -3,14 +3,14 @@
 use serde::{Deserialize, Serialize};
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
-    Call, CallError, Dispatch, Envelope, Fault, Kind, Reply, RuntimeError, WireFormat,
+    Call, CallError, Dispatch, Fault, Kind, Outcome, Reply, RuntimeError, WireFormat,
 };
-use comline_runtime::contract::{ConnectionFraming, Peer, ProtocolNumber};
+use comline_runtime::contract::{ConnectionEnvelope, Peer, ProtocolNumber};
 use comline_runtime::transport::Transport;
 
 /// Canonical digest of the frozen IR this file was generated from — the
 /// two ends of a connection must agree on it, and the handshake checks.
-pub const IR_HASH: u64 = 0x30c29bde2ae397d9;
+pub const IR_HASH: u64 = 0xc9c7e635c9c20d1b;
 
 #[doc(hidden)]
 pub use crate::connection::CONNECTION_IR_HASH;
@@ -91,12 +91,12 @@ impl<S: Chat> ChatDispatcher<S> {
     pub const PROTOCOL: ProtocolNumber = 0;
 
     /// Provide this protocol on `conn`: the peer's calls to it come here.
-    /// Open `conn` with `Connection::accept_with(transport, format, comline_runtime::framing::JsonRpcFraming, &mut ComlineHandshake, CONNECTION_IR_HASH)`, or let the package's `serve` / `connect` do it.
+    /// Open `conn` with `Connection::accept_with(transport, format, comline_runtime::envelope::JsonRpcEnvelope, &mut Handshake1, CONNECTION_IR_HASH)`, or let the package's `serve` / `connect` do it.
     ///
-    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline@2`
+    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline.handshake@2`
     /// handshake that didn't accept this protocol: the Hello didn't list it, or the
     /// peer refused it. A connection opened without one accepts it.
-    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionFraming>(
+    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
     ) -> Result<(), RuntimeError>
@@ -123,9 +123,9 @@ impl<'p, P: Peer> ChatSender<'p, P> {
     pub fn send(&mut self, n: u32) -> Result<u32, CallError<ChatSendError>> {
         let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(0, "send"), &ChatSendParams { n })?;
         match reply {
-            Envelope::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
-            Envelope::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            Envelope::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
+            Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
+            Outcome::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
+            Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }
 }
@@ -215,12 +215,12 @@ impl<S: Events> EventsDispatcher<S> {
     pub const PROTOCOL: ProtocolNumber = 1;
 
     /// Provide this protocol on `conn`: the peer's calls to it come here.
-    /// Open `conn` with `Connection::connect_with(transport, format, comline_runtime::framing::JsonRpcFraming, &mut ComlineHandshake, CONNECTION_IR_HASH)`, or let the package's `serve` / `connect` do it.
+    /// Open `conn` with `Connection::connect_with(transport, format, comline_runtime::envelope::JsonRpcEnvelope, &mut Handshake1, CONNECTION_IR_HASH)`, or let the package's `serve` / `connect` do it.
     ///
-    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline@2`
+    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline.handshake@2`
     /// handshake that didn't accept this protocol: the Hello didn't list it, or the
     /// peer refused it. A connection opened without one accepts it.
-    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionFraming>(
+    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
     ) -> Result<(), RuntimeError>
@@ -247,9 +247,9 @@ impl<'p, P: Peer> EventsSender<'p, P> {
     pub fn shown(&mut self, n: u32) -> Result<bool, CallError<EventsShownError>> {
         let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(0, "conformance.Events/shown"), &EventsShownParams { n })?;
         match reply {
-            Envelope::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
-            Envelope::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            Envelope::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
+            Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
+            Outcome::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
+            Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }
 
