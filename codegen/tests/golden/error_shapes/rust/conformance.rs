@@ -3,9 +3,9 @@
 use serde::{Deserialize, Serialize};
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
-    Call, CallError, Dispatch, Envelope, Fault, Kind, Reply, RuntimeError, WireFormat,
+    Call, CallError, Dispatch, Fault, Kind, Outcome, Reply, RuntimeError, WireFormat,
 };
-use comline_runtime::contract::{ConnectionFraming, Peer, ProtocolNumber};
+use comline_runtime::contract::{ConnectionEnvelope, Peer, ProtocolNumber};
 use comline_runtime::transport::Transport;
 
 /// Canonical digest of the frozen IR this file was generated from — the
@@ -167,10 +167,10 @@ impl<S: Multi> MultiDispatcher<S> {
     /// Provide this protocol on `conn`: the peer's calls to it come here.
     /// Open `conn` with `Connection::accept(transport, format, CONNECTION_IR_HASH)`, or let the package's `serve` / `connect` do it.
     ///
-    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline@2`
+    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline.handshake@2`
     /// handshake that didn't accept this protocol: the Hello didn't list it, or the
     /// peer refused it. A connection opened without one accepts it.
-    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionFraming>(
+    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
     ) -> Result<(), RuntimeError>
@@ -197,17 +197,17 @@ impl<'p, P: Peer> MultiSender<'p, P> {
     pub fn send(&mut self, body: &str) -> Result<u64, CallError<MultiSendError>> {
         let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(0, "send"), &MultiSendParams { body })?;
         match reply {
-            Envelope::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
-            Envelope::Err { id: 2u16, body } => {
+            Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
+            Outcome::Err { id: 2u16, body } => {
                 let e: Denied = fmt.decode(body)?;
                 Err(CallError::App(MultiSendError::Denied(e)))
             }
-            Envelope::Err { id: 1u16, body } => {
+            Outcome::Err { id: 1u16, body } => {
                 let e: TooLong = fmt.decode(body)?;
                 Err(CallError::App(MultiSendError::TooLong(e)))
             }
-            Envelope::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            Envelope::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
+            Outcome::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
+            Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }
 }
@@ -293,10 +293,10 @@ impl<S: Quiet> QuietDispatcher<S> {
     /// Provide this protocol on `conn`: the peer's calls to it come here.
     /// Open `conn` with `Connection::accept(transport, format, CONNECTION_IR_HASH)`, or let the package's `serve` / `connect` do it.
     ///
-    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline@2`
+    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline.handshake@2`
     /// handshake that didn't accept this protocol: the Hello didn't list it, or the
     /// peer refused it. A connection opened without one accepts it.
-    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionFraming>(
+    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
     ) -> Result<(), RuntimeError>
@@ -323,9 +323,9 @@ impl<'p, P: Peer> QuietSender<'p, P> {
     pub fn ping(&mut self) -> Result<u64, CallError<QuietPingError>> {
         let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(0, "ping"), &())?;
         match reply {
-            Envelope::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
-            Envelope::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            Envelope::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
+            Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
+            Outcome::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
+            Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }
 

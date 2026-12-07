@@ -12,7 +12,7 @@ use comline_core::schema::ir::frozen::unit_items;
 pub fn request(fx: &Fixture, mode: Mode, async_api: bool) -> GenerateRequest {
     let wire_format = fx
         .wire_format
-        .map_or_else(|| "packed@1".to_string(), str::to_string);
+        .map_or_else(|| "comline.packed@1".to_string(), str::to_string);
     let dependencies: Vec<String> = fx.dependencies.iter().map(|d| d.to_string()).collect();
     let own: Vec<_> = fx
         .schemas
@@ -35,7 +35,7 @@ pub fn request(fx: &Fixture, mode: Mode, async_api: bool) -> GenerateRequest {
         external_std: fx.external_std,
         validate_on_decode: fx.validate_on_decode,
         async_api,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies,
         provenance: Default::default(),
@@ -47,14 +47,14 @@ pub fn request(fx: &Fixture, mode: Mode, async_api: bool) -> GenerateRequest {
 }
 
 /// `fx`'s protocols moved off a connection onto the lockstep `Client` /
-/// `Server` (`@framing = "datagram"`).
+/// `Server` (`@envelope = "comline.call@1"`).
 pub fn lockstep(mut fx: Fixture) -> Fixture {
     for (_, units) in &mut fx.schemas {
         for unit in units.iter_mut() {
             if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = unit {
                 parameters.push(FrozenUnit::Property {
-                    name: "framing".into(),
-                    value: ConfigValue::Str("datagram".into()),
+                    name: "envelope".into(),
+                    value: ConfigValue::Str("comline.call@1".into()),
                 });
             }
         }

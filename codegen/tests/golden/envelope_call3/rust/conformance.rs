@@ -3,42 +3,42 @@
 use serde::{Deserialize, Serialize};
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{
-    Call, CallError, Dispatch, Envelope, Fault, Kind, Reply, RuntimeError, WireFormat,
+    Call, CallError, Dispatch, Fault, Kind, Outcome, Reply, RuntimeError, WireFormat,
 };
-use comline_runtime::contract::{ConnectionFraming, Peer, ProtocolNumber};
+use comline_runtime::contract::{ConnectionEnvelope, Peer, ProtocolNumber};
 use comline_runtime::transport::Transport;
 
 /// Canonical digest of the frozen IR this file was generated from — the
 /// two ends of a connection must agree on it, and the handshake checks.
-pub const IR_HASH: u64 = 0x9328a48fb76a93df;
+pub const IR_HASH: u64 = 0xbb9f4216f7365478;
 
 #[doc(hidden)]
 pub use crate::connection::{CONNECTION_IR_HASH, Format};
 
 #[doc(hidden)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChatSendParams {
-    pub text: u32,
+pub struct CounterAddParams {
+    pub n: u32,
 }
 
-pub type ChatSendError = ::core::convert::Infallible;
+pub type CounterAddError = ::core::convert::Infallible;
 
-pub type ChatError = ::core::convert::Infallible;
+pub type CounterError = ::core::convert::Infallible;
 
-pub trait Chat {
-    fn send(&self, peer: &mut impl Peer, text: u32) -> Result<u32, Fault<ChatSendError>>;
-    fn leave(&self, peer: &mut impl Peer);
+pub trait Counter {
+    fn add(&self, peer: &mut impl Peer, n: u32) -> Result<u32, Fault<CounterAddError>>;
+    fn reset(&self, peer: &mut impl Peer);
 }
 
 #[doc(hidden)]
-pub const CHAT_CALLS: &[&str] = &["send", "leave"];
+pub const COUNTER_CALLS: &[&str] = &["add", "reset"];
 
 #[doc(hidden)]
-pub struct ChatDispatcher<S>(pub S);
+pub struct CounterDispatcher<S>(pub S);
 
-impl<S: Chat> Dispatch for ChatDispatcher<S> {
+impl<S: Counter> Dispatch for CounterDispatcher<S> {
     fn calls(&self) -> &'static [&'static str] {
-        CHAT_CALLS
+        COUNTER_CALLS
     }
 
     /// Only served on a connection, whose handlers are given the peer:
@@ -67,14 +67,14 @@ impl<S: Chat> Dispatch for ChatDispatcher<S> {
         };
         match number {
             1 => {
-                let p: ChatSendParams = match peer.format().decode(params) {
+                let p: CounterAddParams = match peer.format().decode(params) {
                     Ok(p) => p,
                     Err(_) => {
                         reply.fault();
                         return Ok(());
                     }
                 };
-                match self.0.send(peer, p.text) {
+                match self.0.add(peer, p.n) {
                     Ok(value) => {
                         let mut body = Vec::new();
                         peer.format().encode(&value, &mut body)?;
@@ -90,7 +90,7 @@ impl<S: Chat> Dispatch for ChatDispatcher<S> {
                     Ok(unit) => unit,
                     Err(_) => return Ok(()),
                 };
-                self.0.leave(peer);
+                self.0.reset(peer);
                 Ok(())
             }
             _ => Err(RuntimeError::UnknownCall),
@@ -98,18 +98,18 @@ impl<S: Chat> Dispatch for ChatDispatcher<S> {
     }
 }
 
-impl<S: Chat> ChatDispatcher<S> {
+impl<S: Counter> CounterDispatcher<S> {
     /// This protocol's number on a connection.
     #[doc(hidden)]
     pub const PROTOCOL: ProtocolNumber = 0;
 
     /// Provide this protocol on `conn`: the peer's calls to it come here.
-    /// Open `conn` with the package's `accept` / `serve` / `connect`, which run `comline@2` with this package's facts.
+    /// Open `conn` with `Connection::accept_with(transport, format, comline_runtime::contract::Call3Envelope, &mut Handshake1, CONNECTION_IR_HASH)`, or let the package's `serve` / `connect` do it.
     ///
-    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline@2`
+    /// Fails with `RuntimeError::Unavailable` when the connection ran a `comline.handshake@2`
     /// handshake that didn't accept this protocol: the Hello didn't list it, or the
     /// peer refused it. A connection opened without one accepts it.
-    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionFraming>(
+    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
     ) -> Result<(), RuntimeError>
@@ -120,11 +120,11 @@ impl<S: Chat> ChatDispatcher<S> {
     }
 }
 
-/// Calls protocol `Chat` on the other end of a connection: the peer a
+/// Calls protocol `Counter` on the other end of a connection: the peer a
 /// `Connection` reaches, or the one a handler was given.
-pub struct ChatSender<'p, P: Peer>(pub &'p mut P);
+pub struct CounterSender<'p, P: Peer>(pub &'p mut P);
 
-impl<'p, P: Peer> ChatSender<'p, P> {
+impl<'p, P: Peer> CounterSender<'p, P> {
     /// This protocol's number on a connection.
     #[doc(hidden)]
     pub const PROTOCOL: ProtocolNumber = 0;
@@ -133,19 +133,17 @@ impl<'p, P: Peer> ChatSender<'p, P> {
         Self(peer)
     }
 
-    pub fn send(&mut self, text: u32) -> Result<u32, CallError<ChatSendError>> {
-        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 1, "conformance::Chat", "send")?;
-        let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(1, "send"), &ChatSendParams { text })?;
+    pub fn add(&mut self, n: u32) -> Result<u32, CallError<CounterAddError>> {
+        let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(1, "add"), &CounterAddParams { n })?;
         match reply {
-            Envelope::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
-            Envelope::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
-            Envelope::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
+            Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
+            Outcome::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
+            Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
     }
 
-    pub fn leave(&mut self) -> Result<(), RuntimeError> {
-        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0, "conformance::Chat", "leave")?;
-        self.0.notify(Self::PROTOCOL, Call::new(0, "leave"), &())
+    pub fn reset(&mut self) -> Result<(), RuntimeError> {
+        self.0.notify(Self::PROTOCOL, Call::new(0, "reset"), &())
     }
 }
 

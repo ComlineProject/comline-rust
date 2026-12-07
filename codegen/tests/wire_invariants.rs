@@ -69,7 +69,7 @@ fn release_on(line: &str, out: &mut Vec<u8>) {
 /// starts after the header's opening line.
 fn header_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
     let (mut flag, mut id, mut version, mut pre) = (0u8, vec![], vec![], String::new());
-    let mut encodings = Vec::new();
+    let mut wire_entries = Vec::new();
     for line in lines.by_ref() {
         let line = line.trim();
         if line == "};" {
@@ -83,12 +83,12 @@ fn header_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
             release_on(line, &mut version);
         } else if let Some(rest) = line.strip_prefix("pre: \"") {
             pre = rest.trim_end_matches("\",").to_string();
-        } else if line.starts_with("c2::Encoding {") {
-            let kind = ["Format", "Framing", "Handshake"]
+        } else if line.starts_with("c2::WireEntry {") {
+            let kind = ["Format", "Envelope", "Handshake"]
                 .iter()
-                .position(|k| line.contains(&format!("EncodingKind::{k},")))
+                .position(|k| line.contains(&format!("WireKind::{k},")))
                 .unwrap();
-            encodings.push((kind as u8, hash_on(line)));
+            wire_entries.push((kind as u8, hash_on(line)));
         }
     }
     let mut out = vec![b'C', b'O', 2, 1, flag];
@@ -96,8 +96,8 @@ fn header_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
     out.extend(version);
     varint(pre.len() as u32, &mut out);
     out.extend(pre.bytes());
-    varint(encodings.len() as u32, &mut out);
-    for (kind, hash) in encodings {
+    varint(wire_entries.len() as u32, &mut out);
+    for (kind, hash) in wire_entries {
         out.push(kind);
         out.extend(hash);
     }
@@ -184,7 +184,7 @@ fn wire_values(files: &[GeneratedFile]) -> String {
                 ("check_call(", ')'),
                 ("check_call_async(", ')'),
                 ("reply.err(", ','),
-                ("Envelope::Err { id: ", ','),
+                ("Outcome::Err { id: ", ','),
             ] {
                 let mut rest = line;
                 while let Some(at) = rest.find(marker) {
@@ -209,7 +209,7 @@ fn snapshot() -> String {
     }
     // A connection run async, and the lockstep shape (a connection is the
     // default now).
-    for name in ["protocol", "framing_datagram3", "handshake_comline2"] {
+    for name in ["protocol", "envelope_call3", "handshake_2"] {
         let fx = corpus().into_iter().find(|f| f.name == name).unwrap();
         shapes.push((format!("{name} async"), fx, true));
     }

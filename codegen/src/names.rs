@@ -49,13 +49,13 @@ const PATHS: &[(&str, &str)] = &[
     ("Call", "::comline_runtime::contract::Call"),
     ("CallError", "::comline_runtime::contract::CallError"),
     (
-        "ConnectionFraming",
-        "::comline_runtime::contract::ConnectionFraming",
+        "ConnectionEnvelope",
+        "::comline_runtime::contract::ConnectionEnvelope",
     ),
     ("Dispatch", "::comline_runtime::contract::Dispatch"),
-    ("Envelope", "::comline_runtime::contract::Envelope"),
     ("Fault", "::comline_runtime::contract::Fault"),
     ("Kind", "::comline_runtime::contract::Kind"),
+    ("Outcome", "::comline_runtime::contract::Outcome"),
     ("Peer", "::comline_runtime::contract::Peer"),
     (
         "ProtocolNumber",
@@ -66,19 +66,19 @@ const PATHS: &[(&str, &str)] = &[
     ("WireFormat", "::comline_runtime::contract::WireFormat"),
     ("Server", "::comline_runtime::serve::Server"),
     (
-        "Datagram3Framing",
-        "::comline_runtime::contract::Datagram3Framing",
+        "Call3Envelope",
+        "::comline_runtime::contract::Call3Envelope",
     ),
     ("Json", "::comline_runtime::format::Json"),
     (
-        "JsonRpcFraming",
-        "::comline_runtime::framing::JsonRpcFraming",
+        "JsonRpcEnvelope",
+        "::comline_runtime::envelope::JsonRpcEnvelope",
     ),
     ("NoHandshake", "::comline_runtime::handshake::NoHandshake"),
     ("Transport", "::comline_runtime::transport::Transport"),
 ];
 
-/// `path` (a runtime type, as `comline_runtime::framing::JsonRpcFraming`) as
+/// `path` (a runtime type, as `comline_runtime::envelope::JsonRpcEnvelope`) as
 /// a mark when the generator knows it by name, so the module imports it;
 /// any other path, a third party's, as it is.
 pub fn mark(path: &str) -> String {
@@ -88,7 +88,7 @@ pub fn mark(path: &str) -> String {
         .map_or_else(|| path.to_string(), |(name, _)| format!("${name}"))
 }
 
-/// Whether `text` marks `name` (`$Json`, and not `$JsonRpcFraming`).
+/// Whether `text` marks `name` (`$Json`, and not `$JsonRpcEnvelope`).
 pub fn marks(text: &str, name: &str) -> bool {
     let mark = format!("${name}");
     text.match_indices(&mark).any(|(at, _)| {
@@ -106,7 +106,7 @@ pub fn is_trait(name: &str) -> bool {
         "AsyncDispatch",
         "AsyncPeer",
         "AsyncTransport",
-        "ConnectionFraming",
+        "ConnectionEnvelope",
         "Dispatch",
         "Peer",
         "WireFormat",

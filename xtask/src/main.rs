@@ -64,14 +64,14 @@ fn main() -> eyre::Result<()> {
         // The one generator this crate registers, so the version it
         // registers under is the one `comline_std`'s own manifest states.
         target: TargetLanguage { language: "rust".into(), version: comline_codegen_rust::LANG_VERSION.to_string() },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         // comline_std is generated inline, as an ordinary standalone
         // crate - external_std only matters to a *consumer* referencing
         // std, not to std's own generation.
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),

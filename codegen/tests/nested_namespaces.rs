@@ -24,17 +24,17 @@ fn request(mode: Mode) -> GenerateRequest {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
     };
     assert!(facts::needed_in(&req), "the fixture's protocol needs facts");
-    req.facts = Some(comline_conformance::facts_for(&req.schemas, "packed@1"));
+    req.facts = Some(comline_conformance::facts_for(&req.schemas, "comline.packed@1"));
     req
 }
 
