@@ -435,6 +435,8 @@ connection.rs: HELLO = 0x43, 0x4f, 0x02, 0x01, 0x00, 0x01, 0x23, 0x45, 0x67, 0x8
 connection.rs: const PROTOCOLS: &[(u16, &str)] = &[(0, "conformance::Chat"), (1, "conformance::Events"), (2, "conformance::admin::Admin"), (3, "conformance::admin::Alerts")];
 connection.rs: check_call(protocol, function
 CONNECTION_IR_HASH = 0x25ae4da556bd5773
+== dependency_imports (code)
+== dependency_imports (lib)
 == protocol async (code)
 conformance.rs: IR_HASH = 0x8ee00745c73a32b2
 conformance.rs: const SERVICE_CALLS: &[&str] = &["lookup", "count", "notify"];

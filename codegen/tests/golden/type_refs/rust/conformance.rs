@@ -13,4 +13,3 @@ pub struct Outer {
     pub some: Option<Inner>,
     pub list: Vec<Inner>,
 }
-

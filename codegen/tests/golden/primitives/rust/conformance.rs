@@ -13,4 +13,3 @@ pub struct Scalars {
     pub signed_large: i64,
     pub name: String,
 }
-

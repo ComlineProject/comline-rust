@@ -8,4 +8,3 @@ pub struct Holder {
     pub maybe: Option<crate::shared::Shared>,
     pub list: Vec<crate::shared::Shared>,
 }
-

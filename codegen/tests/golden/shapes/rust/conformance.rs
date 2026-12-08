@@ -16,4 +16,3 @@ pub struct Sample {
 }
 
 pub const SCALE: f32 = 2.0;
-

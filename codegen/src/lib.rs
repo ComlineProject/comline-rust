@@ -9,19 +9,21 @@
 //!   `rust_c_ffi/`, `rust_abi_stable/`, `lib_gen_rust/`, `lib_gen_rust_c_ffi/`.
 //! See `design/generation.md`.
 
-mod bounds;
-mod generator;
+// Relative modules
 mod ident;
 mod message;
-mod names;
-mod validate;
+mod deps_pin;
+mod genco;
 
+// Re-exports
+pub use deps_pin::STD_REV;
+
+// External modules
 use comline_codegen::docs::{DocsTable, Topic};
 use comline_codegen::features::{Feature, Support, SupportTable};
 use comline_codegen::versions::Versions;
 use comline_codegen::Generator;
 
-pub use generator::{generate_rust, STD_REV};
 
 /// The oldest toolchain this generator generates for, its floor - what a
 /// congregation names as `rust#1.85.0`. Any later version reaches it too.
@@ -96,6 +98,11 @@ pub const DOCS: DocsTable = &[(
     Topic::Connections,
     "https://comlineproject.github.io/docs/languages/rust/connections/#when-theyre-generated",
 )];
+
+/// Generate Rust for `req`.
+pub fn generate_rust(req: &comline_codegen::GenerateRequest) -> eyre::Result<Vec<comline_codegen::GeneratedFile>> {
+    genco::generate(req)
+}
 
 /// Contribute the Rust generator to a CLI's [`Registry`](comline_codegen::Registry).
 pub fn register(registry: &mut comline_codegen::Registry) {

@@ -20,6 +20,9 @@ use comline_conformance::{corpus, Fixture};
 mod common;
 use common::{lockstep, request};
 
+/// The handshake parameter that sets the Hello's exchange flag.
+const EXCHANGE_SYMMETRIC: &str = "(\"exchange\", \"symmetric\")";
+
 /// Shortest-form unsigned LEB128, as the wire writes a number.
 fn varint(mut value: u32, out: &mut Vec<u8>) {
     while value >= 0x80 {
@@ -56,34 +59,34 @@ fn numbers_after(line: &str, marker: &str, close: char) -> Vec<u32> {
         .collect()
 }
 
-/// A release written `c2::Release::new(0, 1, 0)` on `line`, as the wire has it.
+/// A release written `per_protocol::Release::new(0, 1, 0)` on `line`, as the
+/// wire has it.
 fn release_on(line: &str, out: &mut Vec<u8>) {
     for part in numbers_after(line, "Release::new(", ')') {
         varint(part, out);
     }
 }
 
-/// The Hello of the package's whole connection, put together from the header
-/// and the protocol entries the package module holds: what its `HELLO` constant
-/// was before a Hello was built at runtime, from the same bytes. `lines`
-/// starts after the header's opening line.
+/// The start of the `comline.handshake@2` Hello of the package's whole connection, from
+/// the package's facts (`PACKAGE`): what its `HELLO` constant was before a
+/// Hello was built at runtime, from the same bytes. The exchange flag is an
+/// offer here; the handshake's parameters may make it symmetric
+/// ([`EXCHANGE_SYMMETRIC`]). `lines` starts after the constant's opening line.
 fn header_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
-    let (mut flag, mut id, mut version, mut pre) = (0u8, vec![], vec![], String::new());
+    let (flag, mut id, mut version, mut pre) = (0u8, vec![], vec![], String::new());
     let mut wire_entries = Vec::new();
     for line in lines.by_ref() {
         let line = line.trim();
         if line == "};" {
             break;
         }
-        if line.starts_with("exchange: ") {
-            flag = u8::from(line.contains("Symmetric"));
-        } else if line.starts_with("package_id: ") {
+        if line.starts_with("package_id: ") {
             id = hash_on(line);
         } else if line.starts_with("version: ") {
             release_on(line, &mut version);
         } else if let Some(rest) = line.strip_prefix("pre: \"") {
             pre = rest.trim_end_matches("\",").to_string();
-        } else if line.starts_with("c2::WireEntry {") {
+        } else if line.starts_with("per_protocol::WireEntry {") {
             let kind = ["Format", "Envelope", "Handshake"]
                 .iter()
                 .position(|k| line.contains(&format!("WireKind::{k},")))
@@ -134,10 +137,11 @@ fn entry_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
 /// off the generated text where it's written: nothing here depends on how
 /// the rest of a file is laid out.
 ///
-/// A package's Hello is built at runtime from the header and the entries its
-/// module holds, so the whole connection's Hello (`HELLO = ..`) is put
-/// together here from them: the bytes the pinned file has held since before
-/// that, so any change to a value in the header or an entry shows as one.
+/// A package's Hello is built at runtime from the facts, the entries and the
+/// handshake parameters its module holds, so the whole connection's Hello
+/// (`HELLO = ..`) is put together here from them: the bytes the pinned file
+/// has held since before that, so any change to one of those values shows as
+/// one.
 fn wire_values(files: &[GeneratedFile]) -> String {
     let mut out = String::new();
     // Every file's own digest, and the package's, which a protocol file may
@@ -157,10 +161,14 @@ fn wire_values(files: &[GeneratedFile]) -> String {
                 writeln!(out, "{path}: IR_HASH = {}", rest.trim_end_matches(';')).unwrap();
             } else if let Some(rest) = line.strip_prefix("pub const CONNECTION_IR_HASH: u64 = ") {
                 package_hashes.insert(rest.trim_end_matches(';').to_string());
-            } else if line.starts_with("pub const HEADER: c2::HelloHeader") {
+            } else if line.starts_with("pub const PACKAGE: per_protocol::PackageFacts") {
                 header = Some(header_bytes(&mut lines));
-            } else if line.starts_with("pub const P_") && line.contains(": c2::ProtocolEntry") {
+            } else if line.starts_with("pub const P_") && line.contains(": per_protocol::ProtocolEntry") {
                 entries.push(entry_bytes(&mut lines));
+            } else if line.starts_with("const HANDSHAKE_PARAMS: ") && line.contains(EXCHANGE_SYMMETRIC) {
+                if let Some(header) = header.as_mut() {
+                    header[4] = 1;
+                }
             } else if line.starts_with("const PROTOCOLS: ") && header.is_some() {
                 let mut hello = header.take().unwrap_or_default();
                 varint(entries.len() as u32, &mut hello);

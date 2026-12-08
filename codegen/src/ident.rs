@@ -12,7 +12,7 @@
 //!   wire name doesn't change.
 //! - `self`, `Self`, `super` and `crate` can't be raw. They take a trailing
 //!   underscore (`self_`), and a field or variant keeps its wire name with
-//!   `#[serde(rename = "self")]` ([`serde_rename`]).
+//!   `#[serde(rename = "self")]` ([`serde_rename`](crate::genco::ident::serde_rename)).
 
 /// Every keyword, strict or reserved, of every edition.
 const KEYWORDS: &[&str] = &[
@@ -28,7 +28,7 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// The keywords a raw identifier can't spell.
-const NOT_RAW: &[&str] = &["self", "Self", "super", "crate"];
+pub(crate) const NOT_RAW: &[&str] = &["self", "Self", "super", "crate"];
 
 /// `name` as a Rust identifier.
 pub fn ident(name: &str) -> String {
@@ -54,17 +54,6 @@ pub fn method_ident(name: &str) -> String {
     }
 }
 
-/// `#[serde(rename = "…")]` for a field or variant whose identifier
-/// ([`ident`]) isn't its wire name to serde, indented by `indent`; empty
-/// otherwise.
-pub fn serde_rename(name: &str, indent: &str) -> String {
-    if NOT_RAW.contains(&name) {
-        format!("{indent}#[serde(rename = \"{name}\")]\n")
-    } else {
-        String::new()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,15 +70,6 @@ mod tests {
             ident("union"),
             "union",
             "a weak keyword is a valid identifier"
-        );
-    }
-
-    #[test]
-    fn only_the_underscored_ones_need_a_rename() {
-        assert_eq!(serde_rename("match", "    "), "");
-        assert_eq!(
-            serde_rename("self", "    "),
-            "    #[serde(rename = \"self\")]\n"
         );
     }
 }

@@ -509,7 +509,7 @@ fn acme_protocol(envelope: &str) -> Vec<FrozenUnit> {
 fn acme(ty: &str) -> comline_codegen::protocol::WireMapping {
     comline_codegen::protocol::WireMapping {
         type_path: ty.into(),
-        package: Some("acme-wire".into()),
+        package: Some("acme-encodings".into()),
         version: Some("0.2".into()),
         ..Default::default()
     }
@@ -520,7 +520,7 @@ fn stating(grammar: Option<&str>, calls: &str) -> comline_codegen::protocol::Wir
     comline_codegen::protocol::WireMapping {
         grammar: grammar.map(str::to_string),
         calls: Some(calls.to_string()),
-        ..acme("acme_wire::LinesEnvelope")
+        ..acme("acme_encodings::LinesEnvelope")
     }
 }
 
@@ -597,10 +597,10 @@ fn a_third_party_envelope_and_format_use_their_mapped_types() {
     };
     req.wire.insert(
         "com.acme.lines@1".into(),
-        acme("acme_wire::LinesEnvelope"),
+        acme("acme_encodings::LinesEnvelope"),
     );
     req.wire
-        .insert("com.acme.cbor@1".into(), acme("acme_wire::Cbor"));
+        .insert("com.acme.cbor@1".into(), acme("acme_encodings::Cbor"));
     let files = generate_rust(&req).unwrap();
     let file = |path: &str| {
         &files
@@ -611,21 +611,16 @@ fn a_third_party_envelope_and_format_use_their_mapped_types() {
     };
     let lib = file("src/lines.rs");
     assert!(
-        lib.contains("pub type Format = acme_wire::Cbor;"),
+        lib.contains("pub type Format = acme_encodings::Cbor;"),
         "{lib}"
     );
-    assert!(
-        lib.contains("let envelope = acme_wire::LinesEnvelope;"),
-        "{lib}"
-    );
-    assert!(
-        lib.contains("Client<T, W, acme_wire::LinesEnvelope>"),
-        "{lib}"
-    );
+    assert!(lib.contains("use acme_encodings::LinesEnvelope;\n"), "{lib}");
+    assert!(lib.contains("let envelope = LinesEnvelope;"), "{lib}");
+    assert!(lib.contains("Client<T, W, LinesEnvelope>"), "{lib}");
     // `lib` output depends on the crate the mapping names, once.
     let manifest = file("Cargo.toml");
     assert_eq!(
-        manifest.matches("acme-wire = \"0.2\"\n").count(),
+        manifest.matches("acme-encodings = \"0.2\"\n").count(),
         1,
         "{manifest}"
     );
@@ -664,7 +659,7 @@ fn a_third_party_handshake_on_an_async_connection_runs_through_with() {
         ..lib_req(&schemas)
     };
     req.wire
-        .insert("com.acme.hello@1".into(), acme("acme_wire::Hello"));
+        .insert("com.acme.hello@1".into(), acme("acme_encodings::Hello"));
     let files = generate_rust(&req).unwrap();
     let file = |end: &str| {
         &files
@@ -677,7 +672,7 @@ fn a_third_party_handshake_on_an_async_connection_runs_through_with() {
     for side in ["accept", "connect"] {
         let open = format!(
             "comline_runtime::connection::AsyncConnection::{side}_with(transport, Format::default(), \
-             comline_runtime::contract::Call2Envelope, &mut acme_wire::Hello, CONNECTION_IR_HASH).await?"
+             comline_runtime::contract::Call2Envelope, &mut acme_encodings::Hello, CONNECTION_IR_HASH).await?"
         );
         assert!(lib.contains(&open), "{lib}");
     }
@@ -686,7 +681,7 @@ fn a_third_party_handshake_on_an_async_connection_runs_through_with() {
         "{lib}"
     );
     assert!(
-        link.contains("`AsyncConnection::accept_with(transport, format, comline_runtime::contract::Call2Envelope, &mut acme_wire::Hello, CONNECTION_IR_HASH)`"),
+        link.contains("`AsyncConnection::accept_with(transport, format, comline_runtime::contract::Call2Envelope, &mut acme_encodings::Hello, CONNECTION_IR_HASH)`"),
         "{link}"
     );
 }
@@ -1857,9 +1852,12 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
         "Server::new(self, format).serve_with(transport, &mut NoHandshake, IR_HASH)"
     ));
     assert!(src.contains(
-        "Ok(Self(Client::connect_with(transport, format, comline_runtime::contract::Call1Envelope, \
-         &mut NoHandshake, IR_HASH)?))"
-    ));
+        "Ok(Self(Client::connect_with(transport, format, Call1Envelope, &mut NoHandshake, IR_HASH)?))"
+    ), "{src}");
+    assert!(
+        src.lines().any(|l| l.starts_with("use comline_runtime::contract::") && l.contains("Call1Envelope")),
+        "{src}"
+    );
     assert!(src.contains("use comline_runtime::handshake::NoHandshake;\n"), "{src}");
     let doc = "/// **Unverified:** gives up schema agreement and wire agreement.\n\
                /// Reason given: the 2009 gateway\n";
@@ -1902,7 +1900,7 @@ fn unverified_gate(marker: ConfigValue, set: Vec<comline_core::schema::ir::froze
     generate_rust(&code_req(&schemas)).unwrap().remove(0).contents
 }
 
-/// core#253: the cause was recomputed from the official wire entries, so a
+/// core#253: the cause was recomputed from the official encodings, so a
 /// protocol given up only for its size read as `(handshake ...)`.
 #[test]
 fn unverified_docs_render_the_frozen_reasons_not_a_handshake() {

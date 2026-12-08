@@ -6,4 +6,3 @@ use serde::{Deserialize, Serialize};
 pub struct Call {
     pub request: comline_std::http::Request,
 }
-

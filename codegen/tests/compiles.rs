@@ -1141,7 +1141,7 @@ async fn async_handlers_call_back_and_the_server_calls_on_its_own() {
 }
 "##;
 
-/// A package of several protocols across schemas, none naming a envelope:
+/// A package of several protocols across schemas, none naming an envelope:
 /// `comline.call@2` by default, so one connection carries them all.
 const GAME: &str = r#"
 protocol Account {
@@ -1492,9 +1492,9 @@ fn keyword_names_build_and_keep_their_wire_names() {
     check_generated_crate("keywords", &req, Some(KEYWORDS_BEHAVIOUR));
 }
 
-/// A envelope and a format no official package declares, mapped onto types
+/// An envelope and a format no official package declares, mapped onto types
 /// of a third-party crate: the generated `lib` crate depends on that crate
-/// and builds against it. The stub crate (`acme-wire`) re-exports
+/// and builds against it. The stub crate (`acme-encodings`) re-exports
 /// runtime types under its own paths, which is all the generator can tell
 /// apart: it names the mapped types and never looks inside them.
 #[test]
@@ -1508,16 +1508,16 @@ fn a_third_party_envelope_and_format_build() {
     }
     let mapping = |ty: &str| comline_codegen::protocol::WireMapping {
         type_path: ty.into(),
-        package: Some("acme-wire".into()),
+        package: Some("acme-encodings".into()),
         version: Some("0.2".into()),
         ..Default::default()
     };
-    let mut wire_map = comline_codegen::wire::official_for("rust");
-    wire_map.insert(
+    let mut encodings = comline_codegen::wire::official_for("rust");
+    encodings.insert(
         "com.acme.lines@1".into(),
-        mapping("acme_wire::LinesEnvelope"),
+        mapping("acme_encodings::LinesEnvelope"),
     );
-    wire_map.insert("com.acme.cbor@1".into(), mapping("acme_wire::Cbor"));
+    encodings.insert("com.acme.cbor@1".into(), mapping("acme_encodings::Cbor"));
     let req = GenerateRequest {
         mode: Mode::Lib,
         schemas: vec![("lines".to_string(), protocol)],
@@ -1533,7 +1533,7 @@ fn a_third_party_envelope_and_format_build() {
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        wire: wire_map,
+        wire: encodings,
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -1546,8 +1546,8 @@ fn a_third_party_envelope_and_format_build() {
     );
 }
 
-/// Generate `req` (a `lib` crate that depends on `acme-wire`) and build
-/// it against a stub `acme-wire` whose `src/lib.rs` is `stub`, linking
+/// Generate `req` (a `lib` crate that depends on `acme-encodings`) and build
+/// it against a stub `acme-encodings` whose `src/lib.rs` is `stub`, linking
 /// the same runtime the generated crate does. Given a test file, it's added
 /// as `tests/behaviour.rs` and the crate is tested instead.
 fn build_against_acme_stub(
@@ -1571,7 +1571,7 @@ fn build_against_acme_stub(
     let manifest = dir.join("Cargo.toml");
     let generated = fs::read_to_string(&manifest).unwrap();
     assert!(
-        generated.contains("acme-wire = \"0.2\"\n"),
+        generated.contains("acme-encodings = \"0.2\"\n"),
         "{generated}"
     );
     // The stub links the same runtime the generated crate does.
@@ -1589,13 +1589,13 @@ fn build_against_acme_stub(
     fs::create_dir_all(stub_dir.join("src")).unwrap();
     fs::write(
         stub_dir.join("Cargo.toml"),
-        format!("[package]\nname = \"acme-wire\"\nversion = \"0.2.0\"\nedition = \"2021\"\n\n[dependencies]\n{runtime}\n{futures}"),
+        format!("[package]\nname = \"acme-encodings\"\nversion = \"0.2.0\"\nedition = \"2021\"\n\n[dependencies]\n{runtime}\n{futures}"),
     )
     .unwrap();
     fs::write(stub_dir.join("src/lib.rs"), stub).unwrap();
     fs::write(
         &manifest,
-        format!("{generated}\n[workspace]\n\n[patch.crates-io]\nacme-wire = {{ path = \"acme\" }}\n"),
+        format!("{generated}\n[workspace]\n\n[patch.crates-io]\nacme-encodings = {{ path = \"acme\" }}\n"),
     )
     .unwrap();
     if let Some(test) = behaviour {
@@ -1661,12 +1661,12 @@ fn a_third_party_handshake_runs() {
             span: (0, 0),
         })
     };
-    let mut wire_map = comline_codegen::wire::official_for("rust");
-    wire_map.insert(
+    let mut encodings = comline_codegen::wire::official_for("rust");
+    encodings.insert(
         "com.acme.hello@1".into(),
         comline_codegen::protocol::WireMapping {
-            type_path: "acme_wire::Hello".into(),
-            package: Some("acme-wire".into()),
+            type_path: "acme_encodings::Hello".into(),
+            package: Some("acme-encodings".into()),
             version: Some("0.2".into()),
             ..Default::default()
         },
@@ -1689,7 +1689,7 @@ fn a_third_party_handshake_runs() {
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        wire: wire_map,
+        wire: encodings,
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -1703,18 +1703,16 @@ fn a_third_party_handshake_runs() {
             .contents
     };
     let (hello, lib) = (file("src/hello.rs"), file("src/lib.rs"));
+    assert!(hello.contains("use acme_encodings::Hello;\n"), "{hello}");
     assert!(
-        hello.contains(".serve_with(transport, &mut acme_wire::Hello, IR_HASH)"),
+        hello.contains(".serve_with(transport, &mut Hello, IR_HASH)"),
         "{hello}"
     );
-    assert!(
-        hello.contains("&mut acme_wire::Hello, IR_HASH)?))"),
-        "{hello}"
-    );
+    assert!(hello.contains("&mut Hello, IR_HASH)?))"), "{hello}");
     assert!(
         lib.contains(
             "comline_runtime::connection::Connection::accept_with(transport, Format::default(), \
-             comline_runtime::contract::Call2Envelope, &mut acme_wire::Hello, CONNECTION_IR_HASH)?"
+             comline_runtime::contract::Call2Envelope, &mut acme_encodings::Hello, CONNECTION_IR_HASH)?"
         ),
         "{lib}"
     );
@@ -1726,12 +1724,12 @@ fn a_third_party_handshake_runs() {
 /// `connect_with`, which the stub counts.
 #[test]
 fn a_third_party_handshake_runs_on_an_async_connection() {
-    let mut wire_map = comline_codegen::wire::official_for("rust");
-    wire_map.insert(
+    let mut encodings = comline_codegen::wire::official_for("rust");
+    encodings.insert(
         "com.acme.hello@1".into(),
         comline_codegen::protocol::WireMapping {
-            type_path: "acme_wire::Hello".into(),
-            package: Some("acme-wire".into()),
+            type_path: "acme_encodings::Hello".into(),
+            package: Some("acme-encodings".into()),
             version: Some("0.2".into()),
             ..Default::default()
         },
@@ -1766,7 +1764,7 @@ fn a_third_party_handshake_runs_on_an_async_connection() {
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: true,
-        wire: wire_map,
+        wire: encodings,
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -1843,7 +1841,7 @@ impl AsyncHandshake for Hello {
 const HELLO_ASYNC_BEHAVIOUR: &str = r##"
 use std::sync::atomic::Ordering;
 
-use acme_wire::RAN;
+use acme_encodings::RAN;
 use comline_codegen_rust_hellotest::hello::*;
 use comline_codegen_rust_hellotest::{connect, serve, Services};
 use comline_runtime::connection::AsyncPeer;
@@ -1877,7 +1875,7 @@ async fn the_async_connection_runs_the_mapped_handshake() {
 const HELLO_BEHAVIOUR: &str = r##"
 use std::sync::atomic::Ordering;
 
-use acme_wire::RAN;
+use acme_encodings::RAN;
 use comline_codegen_rust_hellotest::hello::*;
 use comline_codegen_rust_hellotest::{connect, serve, Services};
 use comline_runtime::contract::{Fault, Peer};
@@ -1946,7 +1944,7 @@ fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
         "CallError",
         "ConnectionEnvelope",
         "Dispatch",
-        "Envelope",
+        "Outcome",
         "Fault",
         "Kind",
         "Peer",
@@ -1968,7 +1966,7 @@ fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
          protocol Wire {\n    function new(c: Call) -> Result ! Oops;\n    function connect(p: Peer) -> Option;\n    \
          function PROTOCOL(h: Holder) -> Vec[];\n    function ping(s: string);\n}\n\n\
          @envelope = \"comline.call@1\"\nprotocol Lock {\n    function new(k: Kind) -> Client ! Oops;\n    \
-         function connect_with_format(t: Transport) -> Server;\n    function connect(r: Reply) -> Envelope;\n}\n",
+         function connect_with_format(t: Transport) -> Server;\n    function connect(r: Reply) -> Outcome;\n}\n",
     );
     vec![(
         "shapes".to_string(),
@@ -2229,7 +2227,7 @@ protocol Chat {
 "#;
 
 /// The facts core's history would give `chat::Chat` at `version`, with the
-/// wire entries' real parameter hashes.
+/// encodings' real parameter hashes.
 fn chat_facts(
     id: &str,
     version: &str,
@@ -2348,7 +2346,7 @@ fn check_handshake2_crates(label: &str, async_api: bool, behaviour: &str) {
     }
     let lib = fs::read_to_string(dir.join("new/src/lib.rs")).unwrap();
     assert!(
-        lib.contains("pub const HEADER: c2::HelloHeader<'static>"),
+        lib.contains("pub const PACKAGE: per_protocol::PackageFacts<'static>"),
         "{lib}"
     );
     assert!(lib.contains("Call3Envelope"), "{lib}");
@@ -2683,7 +2681,7 @@ fn documented_crates_show_the_entry_points_and_hide_the_plumbing() {
     let shapes = [
         ("async", corpus_fixture("connections_async"), true),
         ("jsonrpc", corpus_fixture("connections_jsonrpc"), false),
-        ("datagram2", corpus_fixture("connections"), false),
+        ("call2", corpus_fixture("connections"), false),
         ("none", corpus_fixture("handshake_none"), false),
         ("lockstep", common::lockstep(corpus_fixture("protocol")), false),
         ("lockstep-jsonrpc", corpus_fixture("envelope_jsonrpc"), false),
@@ -2728,9 +2726,9 @@ fn protocols_named_like_the_package_modules_types_build() {
     for (label, name, async_api) in [
         ("handshake2", "handshake_2", false),
         ("handshake2-async", "handshake_2", true),
-        ("datagram2", "connections", false),
-        ("datagram2-async", "connections_async", true),
-        ("datagram3", "envelope_call3", false),
+        ("call2", "connections", false),
+        ("call2-async", "connections_async", true),
+        ("call3", "envelope_call3", false),
     ] {
         let mut fx = corpus_fixture(name);
         let units = &mut fx.schemas[0].1;
@@ -2914,7 +2912,7 @@ fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
         assert!(!agreed.accepts(P_ADMIN_ADMIN.number));
         conn.serve()
     });
-    let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]);
+    let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]).unwrap();
     let mut conn =
         Connection::connect_with(a, Format::default(), Call3Envelope, &mut handshake, CONNECTION_IR_HASH).unwrap();
     let agreed = handshake.negotiated().cloned().unwrap();
@@ -3061,7 +3059,7 @@ async fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
         assert!(!agreed.accepts(P_ADMIN_ADMIN.number));
         conn.run().await
     });
-    let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]);
+    let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]).unwrap();
     let client =
         AsyncConnection::connect_with(dialler, Format::default(), Call3Envelope, &mut handshake, CONNECTION_IR_HASH)
             .await

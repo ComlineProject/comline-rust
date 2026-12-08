@@ -1,47 +1,45 @@
 # comline-rust
 
-The **Rust target** for [Comline](https://github.com/ComlineProject) — one repo
-per language, holding that language's codegen, libgen, runtime and std-extra
-together.
+Rust support for [Comline](https://github.com/ComlineProject). Point Comline at
+your schemas and this generator turns them into idiomatic Rust: plain data
+types, traits for your protocols, and everything needed to serve or call them.
 
-Today: just `codegen/` (`comline-codegen-rust`), extracted from
-`ComlineProject/generation`. The FFI / `dylib` (`lib`-mode) work is gated
-pending a rewrite against the current IR (G2c); a runtime and std-extra follow.
+## What's in here
 
-## `codegen/`
+| Crate | What it does |
+|---|---|
+| [`codegen/`](codegen) (`comline-codegen-rust`) | Turns Comline schemas into Rust source code |
+| [`std-extra/`](std-extra) (`comline_std`) | Ready-made Rust bindings for Comline's standard library schemas |
 
-`comline-codegen-rust` — frozen IR → Rust source.
+## Generating Rust code
 
-- `code` — one `<namespace>.rs` per schema: serde data types, plain traits,
-  C-like enums.
-- `lib` — a buildable crate: `Cargo.toml` + `src/lib.rs` (module tree) +
-  `src/<namespace>.rs`.
+The generator is built into the Comline CLI under the `rust` target, so in most
+cases you don't need to install anything extra. It can produce output in two
+shapes:
 
-Depends on `comline-codegen` (the language-neutral contract + `Registry`) and
-`comline-core` (the IR), both by git rev. `register(&mut Registry)` contributes
-the generator under `rust` from version `1.85.0` on (its floor: generated code
-can't build on older Rust); the Comline CLI composes it into
-its `Registry` at startup.
+- **`code`** writes one `<namespace>.rs` file per schema, containing serde data
+  types, traits for your protocols and C-like enums. Drop these files into an
+  existing crate.
 
-```sh
-cargo test
-```
+- **`lib`** writes a complete crate you can build on its own: a `Cargo.toml`,
+  a `src/lib.rs` tying the modules together, and one `src/<namespace>.rs` per
+  schema.
 
-The `rust_c_ffi/`, `rust_abi_stable/`, `lib_gen_rust*/` modules are kept for
-reference but not built — they target a pre-audit `FrozenUnit` and need a
-rewrite, not a port.
+The generated code needs **Rust 1.85.0 or newer**.
 
-## Features
+If you'd rather run the generator as a separate process, the `comline-gen-rust`
+binary speaks Comline's generator protocol over stdin and stdout. It also
+builds for `wasm32-wasip1`.
 
-What this generator implements, feature by feature. Each claim is checked by
-`codegen/tests/conformance.rs`, which runs the conformance corpus of
+## Supported features
+
+Every row below is backed by a test. The conformance suite from
 [`ComlineProject/generation`](https://github.com/ComlineProject/generation)
-over this generator, against the goldens in `codegen/tests/golden/`:
-a supported feature has a fixture that generates and matches its golden output,
-an ignored one generates exactly what it would without the feature, and an
-unsupported one is refused with an error naming every use. The full matrix,
-with the fixtures that prove each claim, is in [`FEATURES.md`](FEATURES.md)
-(also as [`features.json`](features.json)), which that run writes.
+runs against this generator and compares its output with the expected files in
+`codegen/tests/golden/`. A supported feature generates exactly that output; an
+unsupported one is rejected with an error that points at every place it's used,
+so you never end up with silently wrong code. For the fixtures behind each row,
+see [`FEATURES.md`](FEATURES.md) (or [`features.json`](features.json)).
 
 <!-- features:start -->
 <!-- Generated from `SUPPORT` in `codegen/src/lib.rs` - don't edit by hand. -->
@@ -80,20 +78,29 @@ with the fixtures that prove each claim, is in [`FEATURES.md`](FEATURES.md)
 
 <!-- features:end -->
 
-## Design
+## Building from source
 
-See `ComlineProject/docs` → Design:
+```sh
+cargo test
+```
 
-- *Runtime & generation repository structure* — why one repo per language
-- *Generation* — what codegen / libgen / runtime each mean
-- *The `core` ↔ target contract* — the boundary this repo builds against
+`std-extra/` is generated, not written by hand. To regenerate it from
+Comline's `std` schemas, run `cargo run -p xtask`; add `-- --check` to see
+whether it's out of date without changing anything.
 
+## Learn more
+
+The [Comline docs](https://github.com/ComlineProject/docs) explain how the
+pieces fit together, including what code generation, library generation and
+the runtime each do, and why each language lives in its own repository.
 
 ## License
 
-**GNU General Public License v3.0 only** ([LICENSE](LICENSE) or
-<https://www.gnu.org/licenses/gpl-3.0.html>). This generator links
-`comline-core` and is part of Comline's GPL toolchain. Copyleft covers the
-generator, **not** the code it emits — generated bindings are yours and link
-only `comline-runtime` (MPL-2.0). Contributions are GPL-3.0-only. Rationale +
-per-repo split: [`design/licensing.md`](https://github.com/ComlineProject/docs).
+The generator is licensed under the **GNU General Public License v3.0 only**
+(see [LICENSE](LICENSE) or <https://www.gnu.org/licenses/gpl-3.0.html>), as
+part of Comline's toolchain. Contributions are accepted under the same terms.
+
+The license covers the generator itself, **not the code it produces**. The
+Rust code you generate belongs to you, and it links only `comline-runtime`,
+which is licensed under the MPL-2.0. For the full reasoning, see the
+licensing notes in the [Comline docs](https://github.com/ComlineProject/docs).

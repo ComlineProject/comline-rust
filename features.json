@@ -160,7 +160,8 @@
             "validators",
             "validators_on_decode",
             "lockstep",
-            "bounds"
+            "bounds",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",
@@ -370,7 +371,8 @@
             "validators",
             "validators_on_decode",
             "dependency_protocol",
-            "dependency_and_own_protocols"
+            "dependency_and_own_protocols",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",
@@ -405,7 +407,8 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "connections_subset"
+            "connections_subset",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",
@@ -420,7 +423,8 @@
             "cross_schema",
             "validators",
             "validators_on_decode",
-            "bounds"
+            "bounds",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",
@@ -475,7 +479,8 @@
             "chars",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "nested_protocol"
+            "nested_protocol",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",
