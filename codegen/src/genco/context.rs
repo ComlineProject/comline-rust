@@ -181,7 +181,7 @@ impl<'c, 'r> FileContext<'c, 'r> {
                 .into_iter()
                 .chain(derived_names(ctx.req, units).into_iter().map(|derived| derived.name))
                 .collect(),
-            imports: imports::schema_imports(units, &ctx.req.schemas, ctx.req.external_std),
+            imports: imports::schema_imports(ctx.req, namespace, units),
             errors: error_names(units)
                 .into_iter()
                 .map(|(ordinal, name)| (ordinal, ident(&name)))
