@@ -1,5 +1,5 @@
 {
-  "commit": "c4b2463ec55ba2a16239b438505936e3c78ece21",
+  "commit": "d54a2b91cd01481223b556e35c335488d1430a98",
   "format": 1,
   "subjects": [
     {
@@ -14,7 +14,8 @@
             "validators",
             "validators_on_decode",
             "lockstep",
-            "bounds"
+            "bounds",
+            "dependency_imports"
           ],
           "state": "supported",
           "tracking": null
@@ -207,7 +208,8 @@
             "validators",
             "validators_on_decode",
             "dependency_protocol",
-            "dependency_and_own_protocols"
+            "dependency_and_own_protocols",
+            "dependency_imports"
           ],
           "state": "supported",
           "tracking": null
@@ -239,7 +241,8 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "connections_subset"
+            "connections_subset",
+            "dependency_imports"
           ],
           "state": "supported",
           "tracking": null
@@ -253,7 +256,8 @@
             "cross_schema",
             "validators",
             "validators_on_decode",
-            "bounds"
+            "bounds",
+            "dependency_imports"
           ],
           "state": "supported",
           "tracking": null
@@ -306,7 +310,8 @@
             "chars",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "nested_protocol"
+            "nested_protocol",
+            "dependency_imports"
           ],
           "state": "supported",
           "tracking": null
