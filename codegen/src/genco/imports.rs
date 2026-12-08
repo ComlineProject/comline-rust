@@ -166,16 +166,29 @@ fn schema_import_leaves(units: &[FrozenUnit]) -> impl Iterator<Item = (String, &
 }
 
 
+/// Where a type the schema `from` names by its full path
+/// (`shared::geo::Point`, no `use`) is written from, as an import of that
+/// path would be. `None` for a bare name, or a path to no schema.
+pub fn qualified(req: &GenerateRequest, from: &str, name: &str) -> Option<String> {
+    resolve(req, from, name).map(|origin| origin_path(&origin, req.external_std))
+}
+
+
 /// Which schema the import `path` (`geo::Point`) in the schema `from` names.
 ///
 /// A dependency's schemas are in the request under the dependency's name
 /// (`shared/geo`), while the imports between them are written relative to
-/// it (`geo::Point`): an import in a dependency's schema is that
-/// dependency's first, and only then the request's as written (another
-/// package's, `std`'s).
+/// it (`geo::Point`, or `package::geo::Point`): an import in a dependency's
+/// schema is that dependency's first, and only then the request's as written
+/// (another package's, `std`'s).
 fn resolve(req: &GenerateRequest, from: &str, path: &str) -> Option<Origin> {
     let (namespace, declared) = path.rsplit_once("::")?;
     let namespace = namespace.replace("::", "/");
+    // `package` is the schema's own package, whichever that is.
+    let namespace = match namespace.strip_prefix("package/") {
+        Some(within) => within.to_string(),
+        None => namespace,
+    };
 
     let within = package_of(req, from).map(|package| format!("{package}/{namespace}"));
     let namespace = within
@@ -295,6 +308,15 @@ mod tests {
         let units = vec![import("std::http::Request")];
         let imports = schema_imports(&req, "shared/shapes", &units);
         assert_eq!(imports["Request"], "crate::std::http::Request");
+    }
+
+    #[test]
+    fn a_full_path_in_a_dependencys_schema_is_the_dependencys() {
+        let req = with_dependency();
+        assert_eq!(qualified(&req, "shared/shapes", "geo::Point").unwrap(), "crate::shared::geo::Point");
+        assert_eq!(qualified(&req, "shared/shapes", "package::geo::Point").unwrap(), "crate::shared::geo::Point");
+        assert_eq!(qualified(&req, "api", "shared::geo::Point").unwrap(), "crate::shared::geo::Point");
+        assert_eq!(qualified(&req, "api", "Point"), None, "a bare name is the schema's own");
     }
 
     #[test]

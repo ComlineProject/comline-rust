@@ -1,5 +1,6 @@
 //
 use crate::genco::context::FileContext;
+use crate::genco::imports;
 use crate::ident::ident;
 
 //
@@ -16,7 +17,10 @@ pub fn render_type(fcx: &FileContext, ty: &TypeRef) -> rust::Tokens {
     match ty {
         TypeRef::Primitive(PrimitiveType::String) => fcx.mark("String"),
         TypeRef::Primitive(p) => quote!($(primitive_type(*p))),
-        TypeRef::Named(name) => match fcx.imports.get(name) {
+        // Imported, named by its full path, or the schema's own.
+        TypeRef::Named(name) => match fcx.imports.get(name).cloned()
+            .or_else(|| imports::qualified(fcx.ctx.req, fcx.namespace, name))
+        {
             Some(path) => {
                 // `std` under `external_std` is another crate to depend on.
                 if path.starts_with("comline_std::") {
@@ -131,6 +135,13 @@ mod tests {
             rendered(vec![import(Some("Spot"))], &TypeRef::Named("Spot".into())),
             "type T = crate::shared::Point;\n"
         );
+    }
+
+    #[test]
+    fn a_type_named_by_its_full_path_is_written_from_the_crate() {
+        // generation#176: written `shared::Point`, which no module resolves.
+        assert_eq!(rendered(vec![], &TypeRef::Named("shared::Point".into())), "type T = crate::shared::Point;\n");
+        assert_eq!(rendered(vec![], &TypeRef::Named("package::shared::Point".into())), "type T = crate::shared::Point;\n");
     }
 
     #[test]
