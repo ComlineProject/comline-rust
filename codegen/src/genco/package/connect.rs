@@ -8,8 +8,9 @@
 //!
 //! Each function picks the runtime constructor that fits the connection: a
 //! default envelope and handshake use the plain constructors, anything else
-//! goes through the `*_with` ones, and an async package gets the async
-//! versions.
+//! goes through the `*_with` ones. An async package's go through the
+//! runtime's builder instead, and take a `ConnectionOptions` for it: the
+//! clock the handshake's deadline counts on, its timeout, the frame limit.
 
 //
 use super::{entry_const, runtime_error, services::Side, Package, Shape};
@@ -47,14 +48,22 @@ pub fn render(package: &Package, shape: &Shape) -> rust::Tokens {
                   through their senders.",
     };
 
+    // An async connection is set up from `options` before its handshake.
+    let options_docs = "\n\n`options` sets the connection up before the handshake runs: give it a\n\
+                        `timer` for the handshake to have a deadline.";
+    let (accept_docs, connect_docs) = match shape.asynchronous {
+        true => (format!("{accept_docs}{options_docs}"), format!("{connect_docs}{options_docs}")),
+        false => (accept_docs.to_owned(), connect_docs.to_owned()),
+    };
+
     let pass = if server.is_some() { "transport, services" } else { "transport" };
     let serve = match shape.asynchronous {
-        true => quote!(accept($pass).await?.run().await),
+        true => quote!(accept($pass, options).await?.run().await),
         false => quote!(accept($pass)?.serve()),
     };
 
     quote! {
-        $(render_docs(Some(accept_docs)))
+        $(render_docs(Some(&accept_docs)))
         $(signature(shape, "accept", &server, quote!(Connection<T>))) {
             $(body(shape, &server, &open(shape, "accept"), &package.client))
         }
@@ -64,7 +73,7 @@ pub fn render(package: &Package, shape: &Shape) -> rust::Tokens {
             $serve
         }
 
-        $(render_docs(Some(connect_docs)))
+        $(render_docs(Some(&connect_docs)))
         $(signature(shape, "connect", &client, quote!(Connection<T>))) {
             $(body(shape, &client, &open(shape, "connect"), &package.server))
         }
@@ -73,17 +82,21 @@ pub fn render(package: &Package, shape: &Shape) -> rust::Tokens {
 
 
 /// `pub fn name<T: Transport, A: ProvideA>(transport: T, services: Services<A>) -> Result<ret, RuntimeError>`,
-/// without `services` for a side that provides nothing.
+/// without `services` for a side that provides nothing, and with
+/// `options: ConnectionOptions` last when it's async.
 fn signature(shape: &Shape, name: &str, side: &Option<Side>, ret: rust::Tokens) -> rust::Tokens {
     let transport = shape.transport();
     let result = quote!(Result<$ret, $(runtime_error())>);
     let asynchronous = shape.asynchronous.then(|| quote!(async));
+    let options = shape
+        .asynchronous
+        .then(|| quote!(, options: $(rust::import("comline_runtime::connection", "ConnectionOptions"))));
 
     match side {
         Some(side) => quote! {
-            pub $asynchronous fn $name<T: $transport, $(side.bounds())>(transport: T, services: $(side.ty)<$(side.generics())>) -> $result
+            pub $asynchronous fn $name<T: $transport, $(side.bounds())>(transport: T, services: $(side.ty)<$(side.generics())>$options) -> $result
         },
-        None => quote!(pub $asynchronous fn $name<T: $transport>(transport: T) -> $result),
+        None => quote!(pub $asynchronous fn $name<T: $transport>(transport: T$options) -> $result),
     }
 }
 
@@ -142,35 +155,43 @@ fn body(shape: &Shape, side: &Option<Side>, open: &str, called: &[Provided]) -> 
 fn open(shape: &Shape, side: &str) -> String {
     let conn = shape.conn();
     let value = format!("{}::default()", shape.format_path());
-    let awaited = if shape.asynchronous { ".await" } else { "" };
     let envelope = shape.envelope.path();
 
+    // `handshake`, built by the caller from what it lists: its outcome is
+    // kept.
+    let handshake = match shape.negotiates {
+        true => Some("handshake"),
+        false => shape.handshake.as_ref().map(|h| h.path()),
+    };
+
+    // Async: the builder, set up from `options` before the handshake runs,
+    // whatever the envelope and handshake are.
+    if shape.asynchronous {
+        let builder = format!("{conn}::builder(transport, {value}, {envelope}).options(options)");
+        return match handshake {
+            Some(handshake) => format!("{builder}.{side}(&mut {handshake}, CONNECTION_IR_HASH).await?"),
+            None => format!("{builder}.unverified()"),
+        };
+    }
+
     if shape.negotiates {
-        // `handshake`, built by the caller from what it lists: its outcome
-        // is kept.
-        return format!("{conn}::{side}_with(transport, {value}, {envelope}, &mut handshake, CONNECTION_IR_HASH){awaited}?");
+        return format!("{conn}::{side}_with(transport, {value}, {envelope}, &mut handshake, CONNECTION_IR_HASH)?");
     }
 
     // A handshake other than the one the runtime's constructors run (and not `none`) runs through
     // `accept_with` / `connect_with` whatever the envelope is.
-    let handshake = shape.handshake.as_ref().map(|h| h.path());
     let custom = shape.handshake.as_ref().filter(|h| !h.is_runtime_default_handshake()).map(|h| h.path());
 
-    match (shape.typed, shape.unverified, shape.asynchronous) {
-        (false, false, _) => match custom {
-            Some(custom) => format!("{conn}::{side}_with(transport, {value}, {envelope}, &mut {custom}, CONNECTION_IR_HASH){awaited}?"),
-            None => format!("{conn}::{side}(transport, {value}, CONNECTION_IR_HASH){awaited}?"),
+    match (shape.typed, shape.unverified) {
+        (false, false) => match custom {
+            Some(custom) => format!("{conn}::{side}_with(transport, {value}, {envelope}, &mut {custom}, CONNECTION_IR_HASH)?"),
+            None => format!("{conn}::{side}(transport, {value}, CONNECTION_IR_HASH)?"),
         },
-        (false, true, _) => format!("{conn}::new_unverified(transport, {value})"),
-        (true, false, false) => format!(
+        (false, true) => format!("{conn}::new_unverified(transport, {value})"),
+        (true, false) => format!(
             "{conn}::{side}_with(transport, {value}, {envelope}, &mut {}, CONNECTION_IR_HASH)?",
             handshake.unwrap_or_default()
         ),
-        (true, false, true) if custom.is_some() => format!(
-            "{conn}::{side}_with(transport, {value}, {envelope}, &mut {}, CONNECTION_IR_HASH).await?",
-            handshake.unwrap_or_default()
-        ),
-        (true, false, true) => format!("{conn}::handshake(transport, {value}, {envelope}, CONNECTION_IR_HASH).await?"),
-        (true, true, _) => format!("{conn}::with_envelope_unverified(transport, {value}, {envelope})"),
+        (true, true) => format!("{conn}::with_envelope_unverified(transport, {value}, {envelope})"),
     }
 }

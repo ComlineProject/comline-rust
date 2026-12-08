@@ -49,6 +49,10 @@ const PATHS: &[(&str, &str)] = &[
         "::comline_runtime::transport::AsyncTransport",
     ),
     ("Connection", "::comline_runtime::connection::Connection"),
+    (
+        "ConnectionOptions",
+        "::comline_runtime::connection::ConnectionOptions",
+    ),
     ("Call", "::comline_runtime::contract::Call"),
     ("CallError", "::comline_runtime::contract::CallError"),
     (

@@ -1450,10 +1450,10 @@ impl Events for EventsImpl {
 #[tokio::test(flavor = "multi_thread")]
 async fn one_connection_carries_every_protocol() {
     let (dialler, acceptor) = async_duplex();
-    let server = tokio::spawn(serve(acceptor, Services { account: AccountImpl, player: PlayerImpl, inventory: InventoryImpl }));
+    let server = tokio::spawn(serve(acceptor, Services { account: AccountImpl, player: PlayerImpl, inventory: InventoryImpl }, Default::default()));
 
     let (seen, changes) = mpsc::channel();
-    let client = connect(dialler, ClientServices { events: EventsImpl(seen) }).await.unwrap();
+    let client = connect(dialler, ClientServices { events: EventsImpl(seen) }, Default::default()).await.unwrap();
     let to_server = client.handle();
     let client = tokio::spawn(client.run());
 
@@ -1967,8 +1967,8 @@ impl Link for LinkImpl {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_async_connection_runs_the_mapped_handshake() {
     let (dialler, acceptor) = async_duplex();
-    let server = tokio::spawn(serve(acceptor, Services { link: LinkImpl }));
-    let conn = connect(dialler).await.unwrap();
+    let server = tokio::spawn(serve(acceptor, Services { link: LinkImpl }, Default::default()));
+    let conn = connect(dialler, Default::default()).await.unwrap();
     let handle = conn.handle();
     let client = tokio::spawn(conn.run());
     assert_eq!(LinkAsyncSender::new(&handle).now().await.unwrap(), 7);
@@ -2621,8 +2621,8 @@ impl c2_alien::chat::Chat for Alien {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_newer_client_calls_an_older_server_by_number() {
     let (dialler, acceptor) = async_duplex();
-    let server = tokio::spawn(c2_old::serve(acceptor, c2_old::Services { chat: Old }));
-    let client = c2_new::connect(dialler).await.unwrap();
+    let server = tokio::spawn(c2_old::serve(acceptor, c2_old::Services { chat: Old }, Default::default()));
+    let client = c2_new::connect(dialler, Default::default()).await.unwrap();
     let to_server = client.handle();
     let client = tokio::spawn(client.run());
 
@@ -2643,9 +2643,9 @@ async fn a_newer_client_calls_an_older_server_by_number() {
 #[tokio::test(flavor = "multi_thread")]
 async fn another_package_is_refused_at_both_ends() {
     let (dialler, acceptor) = async_duplex();
-    let server = tokio::spawn(c2_alien::serve(acceptor, c2_alien::Services { chat: Alien }));
+    let server = tokio::spawn(c2_alien::serve(acceptor, c2_alien::Services { chat: Alien }, Default::default()));
     let refused = RuntimeError::Refused { reason: Reason::PackageMismatch, side: Side::Responder };
-    assert_eq!(c2_new::connect(dialler).await.err(), Some(refused));
+    assert_eq!(c2_new::connect(dialler, Default::default()).await.err(), Some(refused));
     assert_eq!(server.await.unwrap().err(), Some(refused));
 }
 "##;
@@ -3083,7 +3083,7 @@ impl Alerts for AlertsImpl {
 async fn a_protocol_left_out_is_not_on_the_connection() {
     let (dialler, acceptor) = async_duplex();
     let server = tokio::spawn(async move {
-        let conn = accept(acceptor, Services::new().with_chat(ChatImpl)).await.unwrap();
+        let conn = accept(acceptor, Services::new().with_chat(ChatImpl), Default::default()).await.unwrap();
         let to_client = conn.handle();
         // The client left `Alerts` out of what it provides: the call isn't made.
         let err = AlertsAsyncSender::new(&to_client).raised(1).unwrap_err();
@@ -3095,7 +3095,7 @@ async fn a_protocol_left_out_is_not_on_the_connection() {
         );
         conn.run().await
     });
-    let client = connect(dialler, ClientServices::new().with_events(EventsImpl)).await.unwrap();
+    let client = connect(dialler, ClientServices::new().with_events(EventsImpl), Default::default()).await.unwrap();
     let to_server = client.handle();
     let client = tokio::spawn(client.run());
 
@@ -3117,8 +3117,8 @@ async fn a_protocol_left_out_is_not_on_the_connection() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_side_that_provides_nothing_lists_only_what_it_calls() {
     let (dialler, acceptor) = async_duplex();
-    let server = tokio::spawn(serve(acceptor, Services::new()));
-    let client = connect(dialler, ClientServices { events: EventsImpl, alerts: AlertsImpl }).await.unwrap();
+    let server = tokio::spawn(serve(acceptor, Services::new(), Default::default()));
+    let client = connect(dialler, ClientServices { events: EventsImpl, alerts: AlertsImpl }, Default::default()).await.unwrap();
     let to_server = client.handle();
     let client = tokio::spawn(client.run());
     let err = ChatAsyncSender::new(&to_server).send(1).await.unwrap_err();
@@ -3131,8 +3131,8 @@ async fn a_side_that_provides_nothing_lists_only_what_it_calls() {
 #[tokio::test(flavor = "multi_thread")]
 async fn providing_every_protocol_is_the_struct_literal() {
     let (dialler, acceptor) = async_duplex();
-    let server = tokio::spawn(serve(acceptor, Services { chat: ChatImpl, admin: AdminImpl }));
-    let client = connect(dialler, ClientServices { events: EventsImpl, alerts: AlertsImpl }).await.unwrap();
+    let server = tokio::spawn(serve(acceptor, Services { chat: ChatImpl, admin: AdminImpl }, Default::default()));
+    let client = connect(dialler, ClientServices { events: EventsImpl, alerts: AlertsImpl }, Default::default()).await.unwrap();
     let to_server = client.handle();
     let client = tokio::spawn(client.run());
     assert_eq!(ChatAsyncSender::new(&to_server).send(1).await.unwrap(), 2);
@@ -3143,8 +3143,8 @@ async fn providing_every_protocol_is_the_struct_literal() {
 
     // A subset is the same literal with `Absent` in the fields left out.
     let (dialler, acceptor) = async_duplex();
-    let server = tokio::spawn(serve(acceptor, Services { chat: ChatImpl, admin: Absent }));
-    let client = connect(dialler, ClientServices { events: Absent, alerts: Absent }).await.unwrap();
+    let server = tokio::spawn(serve(acceptor, Services { chat: ChatImpl, admin: Absent }, Default::default()));
+    let client = connect(dialler, ClientServices { events: Absent, alerts: Absent }, Default::default()).await.unwrap();
     let to_server = client.handle();
     let client = tokio::spawn(client.run());
     assert_eq!(ChatAsyncSender::new(&to_server).send(2).await.unwrap(), 3);
@@ -3163,7 +3163,7 @@ async fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
 
     let (dialler, acceptor) = async_duplex();
     let server = tokio::spawn(async move {
-        let conn = accept(acceptor, Services { chat: ChatImpl, admin: AdminImpl }).await.unwrap();
+        let conn = accept(acceptor, Services { chat: ChatImpl, admin: AdminImpl }, Default::default()).await.unwrap();
         let agreed = negotiated(&conn.handle()).unwrap();
         assert!(agreed.accepts(P_CONFORMANCE_CHAT.number));
         assert!(!agreed.accepts(P_ADMIN_ADMIN.number));
