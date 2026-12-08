@@ -64,13 +64,13 @@ see [`FEATURES.md`](FEATURES.md) (or [`features.json`](features.json)).
 | `lib` mode <br><sub>`lib-mode`</sub> | ✅ supported |
 | `external_std` <br><sub>`external-std`</sub> | ✅ supported |
 | `validate_on_decode` <br><sub>`validate-on-decode`</sub> | ✅ supported |
-| JSON-RPC framing <br><sub>`framing-jsonrpc`</sub> | ✅ supported |
+| JSON-RPC envelope <br><sub>`envelope-jsonrpc`</sub> | ✅ supported |
 | no handshake <br><sub>`handshake-none`</sub> | ✅ supported |
-| `datagram@3` framing <br><sub>`framing-datagram3`</sub> | ✅ supported |
-| `comline@2` handshake <br><sub>`handshake-comline2`</sub> | ✅ supported |
+| `comline.call@3` envelope <br><sub>`envelope-call3`</sub> | ✅ supported |
+| `comline.handshake@2` handshake <br><sub>`handshake-2`</sub> | ✅ supported |
 | connections <br><sub>`connections`</sub> | ✅ supported |
 | `async` <br><sub>`async`</sub> | ✅ supported |
-| the `packed@1` format <br><sub>`format-packed`</sub> | ✅ supported |
+| the `comline.packed@1` format <br><sub>`format-packed`</sub> | ✅ supported |
 | the `json@1` format <br><sub>`format-json`</sub> | ✅ supported |
 | the `msgpack@1` format <br><sub>`format-msgpack`</sub> | ✅ supported |
 | bounds <br><sub>`bounds`</sub> | ✅ supported |

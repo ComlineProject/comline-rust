@@ -117,11 +117,11 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
 
     let has_connection = protocols
         .iter()
-        .any(|p| connections::on_connection_among(&req.schemas, req.packages(), &req.encodings, &p.parameters));
-    // A framing that writes no grammar of its own carries what the
+        .any(|p| connections::on_connection_among(&req.schemas, req.packages(), &req.wire, &p.parameters));
+    // An envelope that writes no grammar of its own carries what the
     // package's format encodes, so only a file with such a protocol has use
     // for it.
-    let needs_format = protocols.iter().any(|p| ctx.framing_of(&p.parameters).grammar().is_none());
+    let needs_format = protocols.iter().any(|p| ctx.envelope_of(&p.parameters).grammar().is_none());
 
     if ctx.package.is_some() {
         // The package module defines these once, and this file refers to

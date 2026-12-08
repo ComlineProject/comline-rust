@@ -83,7 +83,7 @@ impl<'r> Context<'r> {
 
     /// The encoding `name`, as its mapping and profile say ([`encodings`]).
     pub fn encoding(&self, name: &str) -> Encoding<'r> {
-        Encoding::of(&self.req.encodings, name)
+        Encoding::of(&self.req.wire, name)
     }
 
     /// The package's wire format (`wire.format`).
@@ -91,10 +91,10 @@ impl<'r> Context<'r> {
         self.encoding(&self.req.wire_format)
     }
 
-    /// The framing of a protocol with these `parameters`: its own, or the
+    /// The envelope of a protocol with these `parameters`: its own, or the
     /// package's, which core has written into them.
-    pub fn framing_of(&self, parameters: &[FrozenUnit]) -> Encoding<'r> {
-        self.encoding(&connections::framing_name(parameters))
+    pub fn envelope_of(&self, parameters: &[FrozenUnit]) -> Encoding<'r> {
+        self.encoding(&connections::envelope_name(parameters))
     }
 
     /// The handshake of a protocol with these `parameters`; `None` for
@@ -104,9 +104,9 @@ impl<'r> Context<'r> {
         (name != HANDSHAKE_NONE).then(|| self.encoding(&name))
     }
 
-    /// The format a protocol on `framing` encodes with ([`encodings::format_for`]).
-    pub fn format_for(&self, framing: Encoding<'r>) -> Result<Encoding<'r>> {
-        encodings::format_for(&self.req.encodings, self.wire_format(), framing)
+    /// The format a protocol on `envelope` encodes with ([`encodings::format_for`]).
+    pub fn format_for(&self, envelope: Encoding<'r>) -> Result<Encoding<'r>> {
+        encodings::format_for(&self.req.wire, self.wire_format(), envelope)
     }
 
     /// A schema at the crate root can't share a name with what the package
@@ -276,7 +276,7 @@ pub fn test_request(schemas: Vec<(String, Vec<FrozenUnit>)>) -> GenerateRequest 
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),

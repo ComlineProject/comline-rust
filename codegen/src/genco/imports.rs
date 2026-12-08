@@ -52,11 +52,11 @@ const PATHS: &[(&str, &str)] = &[
     ("Call", "::comline_runtime::contract::Call"),
     ("CallError", "::comline_runtime::contract::CallError"),
     (
-        "ConnectionFraming",
-        "::comline_runtime::contract::ConnectionFraming",
+        "ConnectionEnvelope",
+        "::comline_runtime::contract::ConnectionEnvelope",
     ),
     ("Dispatch", "::comline_runtime::contract::Dispatch"),
-    ("Envelope", "::comline_runtime::contract::Envelope"),
+    ("Outcome", "::comline_runtime::contract::Outcome"),
     ("Fault", "::comline_runtime::contract::Fault"),
     ("Kind", "::comline_runtime::contract::Kind"),
     ("Peer", "::comline_runtime::contract::Peer"),
@@ -72,7 +72,7 @@ const PATHS: &[(&str, &str)] = &[
     ("NoHandshake", "::comline_runtime::handshake::NoHandshake"),
     ("Transport", "::comline_runtime::transport::Transport"),
 
-    // No encoding's type is here (a framing, format or handshake): each is
+    // No encoding's type is here (an envelope, format or handshake): each is
     // the type its mapping names, reached through `FileContext::encoding_type`.
 ];
 
@@ -105,7 +105,7 @@ pub fn path(name: &str) -> &'static str {
 /// still imported, as `_`.
 const TRAITS: &[&str] = &[
     "Serialize", "Deserialize", "AsyncDispatch", "AsyncPeer", "AsyncTransport",
-    "ConnectionFraming", "Dispatch", "Peer", "WireFormat", "Transport",
+    "ConnectionEnvelope", "Dispatch", "Peer", "WireFormat", "Transport",
 ];
 
 

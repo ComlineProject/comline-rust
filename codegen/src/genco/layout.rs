@@ -196,7 +196,7 @@ fn encoding_crates<'c>(ctx: &'c Context, needs: &Needs) -> Vec<(&'c str, Option<
     let mut crates: Vec<(&str, Option<&str>)> = Vec::new();
 
     for name in &needs.encodings {
-        let Some(mapping) = ctx.req.encodings.get(name) else { continue };
+        let Some(mapping) = ctx.req.wire.get(name) else { continue };
         let Some(package) = mapping.package.as_deref() else { continue };
         if !crates.iter().any(|(p, _)| *p == package) {
             crates.push((package, mapping.version.as_deref()));

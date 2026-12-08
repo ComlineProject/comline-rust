@@ -138,7 +138,7 @@ mod tests {
             needs_async: true,
             needs_std: true,
             needs_big_array: true,
-            encodings: &[("comline-runtime", None), ("bar-framing", Some("2"))],
+            encodings: &[("comline-runtime", None), ("bar-envelope", Some("2"))],
         };
 
         pretty_assertions::assert_eq!(
@@ -161,7 +161,7 @@ mod tests {
                 serde-big-array = "0.5"
                 comline-runtime = {{ git = "{RUNTIME_GIT}", rev = "{RUNTIME_REV}", features = ["async"] }}
                 comline_std = {{ git = "{STD_GIT}", rev = "{STD_REV}" }}
-                bar-framing = "2"
+                bar-envelope = "2"
             "#}
         );
     }

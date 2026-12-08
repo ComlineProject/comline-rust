@@ -76,9 +76,9 @@ fn function(
 
 /// A schema with a struct, an `error`, and a protocol exercising: a throwing
 /// call, a non-throwing call returning a list, a zero-arg call, and a
-/// `TypeRef::Unit` return. `@framing = "datagram"` keeps it on the datagram
+/// `TypeRef::Unit` return. `@envelope = "comline.call@1"` keeps it on the `comline.call@1`
 /// stack even though the compile test sets a `jsonrpc` package default — so the
-/// datagram path (with all this machinery) still gets built.
+/// `comline.call@1` path (with all this machinery) still gets built.
 fn chat_schema() -> Vec<FrozenUnit> {
     vec![
         FrozenUnit::Struct(unit_items::Struct {
@@ -103,8 +103,8 @@ fn chat_schema() -> Vec<FrozenUnit> {
         FrozenUnit::Protocol(unit_items::Protocol {
             docstring: "Chat".into(),
             parameters: vec![FrozenUnit::Property {
-                name: "framing".into(),
-                value: ConfigValue::Str("datagram".into()),
+                name: "envelope".into(),
+                value: ConfigValue::Str("comline.call@1".into()),
             }],
             name: "Chat".into(),
             functions: vec![
@@ -160,14 +160,14 @@ fn chat_schema() -> Vec<FrozenUnit> {
     ]
 }
 
-/// A protocol annotated `@framing = "jsonrpc"` — its generated `connect` /
-/// `serve` helpers must compile against `comline_runtime::framing::JsonRpcFraming`
-/// and the `Client<T, W, JsonRpcFraming>` alias.
+/// A protocol annotated `@envelope = "jsonrpc"` — its generated `connect` /
+/// `serve` helpers must compile against `comline_runtime::envelope::JsonRpcEnvelope`
+/// and the `Client<T, W, JsonRpcEnvelope>` alias.
 fn rpc_schema() -> Vec<FrozenUnit> {
     vec![FrozenUnit::Protocol(unit_items::Protocol {
         docstring: "Rpc".into(),
         parameters: vec![FrozenUnit::Property {
-            name: "framing".into(),
+            name: "envelope".into(),
             value: ConfigValue::Str("jsonrpc".into()),
         }],
         name: "Rpc".into(),
@@ -189,7 +189,7 @@ fn rpc_schema() -> Vec<FrozenUnit> {
     })]
 }
 
-/// A plain protocol with no `@framing` — it rides the `jsonrpc` package default
+/// A plain protocol with no `@envelope` — it rides the `jsonrpc` package default
 /// the test sets, so the default-driven JSON-RPC output also gets compiled.
 fn rpc_default_schema() -> Vec<FrozenUnit> {
     vec![FrozenUnit::Protocol(unit_items::Protocol {
@@ -207,9 +207,9 @@ fn rpc_default_schema() -> Vec<FrozenUnit> {
 }
 
 /// `@handshake = "none"`, marked `@unverified` with the set core freezes,
-/// over `framing` (or the package default when `None`): the helpers must
+/// over `envelope` (or the package default when `None`): the helpers must
 /// compile against the runtime's `NoHandshake` and `connect_with`.
-fn legacy_schema(name: &str, framing: Option<&str>) -> Vec<FrozenUnit> {
+fn legacy_schema(name: &str, envelope: Option<&str>) -> Vec<FrozenUnit> {
     let mut parameters = vec![
         FrozenUnit::Property {
             name: "handshake".into(),
@@ -221,13 +221,13 @@ fn legacy_schema(name: &str, framing: Option<&str>) -> Vec<FrozenUnit> {
         },
         FrozenUnit::Unverified(vec![
             Guarantee::SchemaAgreement,
-            Guarantee::EncodingAgreement,
+            Guarantee::WireAgreement,
         ]),
     ];
-    if let Some(framing) = framing {
+    if let Some(envelope) = envelope {
         parameters.push(FrozenUnit::Property {
-            name: "framing".into(),
-            value: ConfigValue::Str(framing.into()),
+            name: "envelope".into(),
+            value: ConfigValue::Str(envelope.into()),
         });
     }
     vec![FrozenUnit::Protocol(unit_items::Protocol {
@@ -252,12 +252,12 @@ fn a_generated_protocol_crate_builds() {
         ("clock".to_string(), rpc_default_schema()),
         (
             "legacy".to_string(),
-            legacy_schema("Legacy", Some("datagram")),
+            legacy_schema("Legacy", Some("comline.call@1")),
         ),
         ("legacy_rpc".to_string(), legacy_schema("LegacyRpc", None)),
     ];
-    // `chat` opts back to datagram with `@framing = "datagram"`; `clock`
-    // (unannotated) is on a connection, `datagram@2` being the default; `rpc`
+    // `chat` opts back to `comline.call@1` with `@envelope = "comline.call@1"`; `clock`
+    // (unannotated) is on a connection, `comline.call@2` being the default; `rpc`
     // names `jsonrpc` itself.
     build_generated_crate("protocol", &schemas, false);
 }
@@ -348,11 +348,11 @@ fn build_generated_crate(label: &str, schemas: &[(String, Vec<FrozenUnit>)], ext
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -481,17 +481,17 @@ fn a_generated_crate_using_a_dependencys_protocol_builds() {
                 language: "rust".into(),
                 version: comline_codegen_rust::LANG_VERSION.into(),
             },
-            wire_format: "packed@1".into(),
+            wire_format: "comline.packed@1".into(),
             external_std: false,
             validate_on_decode: Default::default(),
             async_api: false,
-            encodings: comline_codegen::encodings::official_for("rust"),
+            wire: comline_codegen::wire::official_for("rust"),
             facts: None,
             dependencies,
             provenance: Default::default(),
         };
         if comline_codegen::facts::needed_in(&req) {
-            req.facts = Some(comline_conformance::facts_for(&own, "packed@1"));
+            req.facts = Some(comline_conformance::facts_for(&own, "comline.packed@1"));
         }
         check_generated_crate(fx.name, &req, None);
     }
@@ -650,11 +650,11 @@ fn generated_validators_run() {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: ValidateOnDecode::Collect,
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -740,14 +740,14 @@ fn decoding_runs_the_checks() {
 /// Two protocols on one connection: `Chat`, which the accepting side
 /// provides, and `Events`, which the dialling side does.
 const CONNECTED: &str = r#"
-@framing = "datagram@2"
+@envelope = "comline.call@2"
 protocol Chat {
     function send(text: string) -> u64;
     function count() -> u64;
 }
 
 @provider = Client
-@framing = "datagram@2"
+@envelope = "comline.call@2"
 protocol Events {
     function message(text: string) -> bool;
     function ping();
@@ -777,11 +777,11 @@ fn generated_connection_protocols_call_both_ways() {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -880,18 +880,18 @@ fn a_handler_calls_back_and_the_server_calls_on_its_own() {
 }
 "##;
 
-/// The same two protocols over JSON-RPC: `Chat` names only its framing, and
+/// The same two protocols over JSON-RPC: `Chat` names only its envelope, and
 /// joins the connection because `Events`, which the client provides, is on
 /// one; `Events` qualifies its method names.
 const CONNECTED_JSONRPC: &str = r#"
-@framing = "jsonrpc"
+@envelope = "jsonrpc"
 protocol Chat {
     function send(text: string) -> u64;
     function count() -> u64;
 }
 
 @provider = Client
-@framing = { name = "jsonrpc", method_names = qualified }
+@envelope = { name = "jsonrpc", method_names = qualified }
 protocol Events {
     function message(text: string) -> bool;
     function ping();
@@ -919,11 +919,11 @@ fn generated_jsonrpc_connection_protocols_call_both_ways() {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -951,17 +951,17 @@ fn generated_jsonrpc_connection_protocols_call_both_ways() {
     let behaviour = CONNECTED_BEHAVIOUR
         .replace(
             "use comline_runtime::format::Json;",
-            "use comline_runtime::format::Json;\nuse comline_runtime::framing::JsonRpcFraming;\nuse comline_runtime::handshake::ComlineHandshake;",
+            "use comline_runtime::format::Json;\nuse comline_runtime::envelope::JsonRpcEnvelope;\nuse comline_runtime::handshake::Handshake1;",
         )
         .replace(
             "Connection::accept(acceptor, Json, CONNECTION_IR_HASH)",
-            "Connection::accept_with(acceptor, Json, JsonRpcFraming, &mut ComlineHandshake, CONNECTION_IR_HASH)",
+            "Connection::accept_with(acceptor, Json, JsonRpcEnvelope, &mut Handshake1, CONNECTION_IR_HASH)",
         )
         .replace(
             "Connection::connect(dialler, Json, CONNECTION_IR_HASH)",
-            "Connection::connect_with(dialler, Json, JsonRpcFraming, &mut ComlineHandshake, CONNECTION_IR_HASH)",
+            "Connection::connect_with(dialler, Json, JsonRpcEnvelope, &mut Handshake1, CONNECTION_IR_HASH)",
         );
-    assert!(behaviour.contains("JsonRpcFraming, &mut ComlineHandshake, CONNECTION_IR_HASH)"));
+    assert!(behaviour.contains("JsonRpcEnvelope, &mut Handshake1, CONNECTION_IR_HASH)"));
     check_generated_crate("jsonrpc-connections", &req, Some(&behaviour));
 }
 
@@ -972,17 +972,17 @@ fn bare_jsonrpc_names_that_would_clash_on_a_connection_are_refused() {
     use comline_core::schema::ir::compiler::interpreter::incremental::IncrementalInterpreter;
     use comline_core::schema::ir::compiler::Compile;
 
-    let source = |admin_framing: &str| {
+    let source = |admin_envelope: &str| {
         format!(
-            "@framing = \"jsonrpc\"\nprotocol Chat {{\n    function send(text: string) -> u64;\n}}\n\n\
-             @framing = {admin_framing}\nprotocol Admin {{\n    function send(text: string) -> u64;\n}}\n\n\
-             @provider = Client\n@framing = \"jsonrpc\"\nprotocol Events {{\n    function ping();\n}}\n"
+            "@envelope = \"jsonrpc\"\nprotocol Chat {{\n    function send(text: string) -> u64;\n}}\n\n\
+             @envelope = {admin_envelope}\nprotocol Admin {{\n    function send(text: string) -> u64;\n}}\n\n\
+             @provider = Client\n@envelope = \"jsonrpc\"\nprotocol Events {{\n    function ping();\n}}\n"
         )
     };
-    let generate = |admin_framing: &str| {
+    let generate = |admin_envelope: &str| {
         let schemas = vec![(
             "link".to_string(),
-            IncrementalInterpreter::from_source(&source(admin_framing)),
+            IncrementalInterpreter::from_source(&source(admin_envelope)),
         )];
         let req = GenerateRequest {
             mode: Mode::Code,
@@ -995,11 +995,11 @@ fn bare_jsonrpc_names_that_would_clash_on_a_connection_are_refused() {
                 language: "rust".into(),
                 version: comline_codegen_rust::LANG_VERSION.into(),
             },
-            wire_format: "packed@1".into(),
+            wire_format: "comline.packed@1".into(),
             external_std: false,
             validate_on_decode: Default::default(),
             async_api: false,
-            encodings: comline_codegen::encodings::official_for("rust"),
+            wire: comline_codegen::wire::official_for("rust"),
             facts: None,
             dependencies: vec![],
             provenance: Default::default(),
@@ -1037,11 +1037,11 @@ fn generated_async_connection_protocols_call_both_ways() {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: true,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -1141,8 +1141,8 @@ async fn async_handlers_call_back_and_the_server_calls_on_its_own() {
 }
 "##;
 
-/// A package of several protocols across schemas, none naming a framing:
-/// `datagram@2` by default, so one connection carries them all.
+/// A package of several protocols across schemas, none naming an envelope:
+/// `comline.call@2` by default, so one connection carries them all.
 const GAME: &str = r#"
 protocol Account {
     function login(name: string) -> u32;
@@ -1176,11 +1176,11 @@ fn game_request(schemas: &[(String, Vec<FrozenUnit>)], async_api: bool) -> Gener
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -1204,7 +1204,7 @@ fn game_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
 
 /// The package's `serve` and `connect`, run: every protocol the server
 /// provides on one connection through `Services`, the one the client
-/// provides through `ClientServices`, encoded with `packed@1`.
+/// provides through `ClientServices`, encoded with `comline.packed@1`.
 #[test]
 fn services_serve_every_protocol_on_one_connection() {
     let schemas = game_schemas();
@@ -1270,7 +1270,7 @@ impl Events for EventsImpl {
 
 #[test]
 fn one_connection_carries_every_protocol() {
-    assert_eq!(Format::default().name(), "packed@1");
+    assert_eq!(Format::default().name(), "comline.packed@1");
     let (dialler, acceptor) = duplex();
     let server = std::thread::spawn(move || {
         serve(acceptor, Services { account: AccountImpl, player: PlayerImpl, inventory: InventoryImpl }).unwrap();
@@ -1480,11 +1480,11 @@ fn keyword_names_build_and_keep_their_wire_names() {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -1492,30 +1492,30 @@ fn keyword_names_build_and_keep_their_wire_names() {
     check_generated_crate("keywords", &req, Some(KEYWORDS_BEHAVIOUR));
 }
 
-/// A framing and a format no official package declares, mapped onto types
+/// An envelope and a format no official package declares, mapped onto types
 /// of a third-party crate: the generated `lib` crate depends on that crate
 /// and builds against it. The stub crate (`acme-encodings`) re-exports
 /// runtime types under its own paths, which is all the generator can tell
 /// apart: it names the mapped types and never looks inside them.
 #[test]
-fn a_third_party_framing_and_format_build() {
+fn a_third_party_envelope_and_format_build() {
     let mut protocol = rpc_schema();
     if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut protocol[0] {
         *parameters = vec![FrozenUnit::Property {
-            name: "framing".into(),
+            name: "envelope".into(),
             value: ConfigValue::Str("com.acme.lines@1".into()),
         }];
     }
-    let mapping = |ty: &str| comline_codegen::protocol::EncodingMapping {
+    let mapping = |ty: &str| comline_codegen::protocol::WireMapping {
         type_path: ty.into(),
         package: Some("acme-encodings".into()),
         version: Some("0.2".into()),
         ..Default::default()
     };
-    let mut encodings = comline_codegen::encodings::official_for("rust");
+    let mut encodings = comline_codegen::wire::official_for("rust");
     encodings.insert(
         "com.acme.lines@1".into(),
-        mapping("acme_encodings::LinesFraming"),
+        mapping("acme_encodings::LinesEnvelope"),
     );
     encodings.insert("com.acme.cbor@1".into(), mapping("acme_encodings::Cbor"));
     let req = GenerateRequest {
@@ -1533,7 +1533,7 @@ fn a_third_party_framing_and_format_build() {
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings,
+        wire: encodings,
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -1541,7 +1541,7 @@ fn a_third_party_framing_and_format_build() {
     build_against_acme_stub(
         "acme",
         &req,
-        "pub use comline_runtime::format::Json as Cbor;\npub use comline_runtime::framing::JsonRpcFraming as LinesFraming;\n",
+        "pub use comline_runtime::format::Json as Cbor;\npub use comline_runtime::envelope::JsonRpcEnvelope as LinesEnvelope;\n",
         None,
     );
 }
@@ -1631,21 +1631,21 @@ fn build_against_acme_stub(
 
 /// A namespaced handshake (`com.acme.hello@1`) mapped onto a type of a
 /// third-party crate: a lockstep protocol's `serve` / `connect` and the
-/// package's connection `accept` / `connect` run it in place of `comline@1`,
+/// package's connection `accept` / `connect` run it in place of `comline.handshake@1`,
 /// which the stub counts.
 #[test]
 fn a_third_party_handshake_runs() {
-    // `Clock` is lockstep (`datagram`), `Link` on a connection (the default).
-    // `Clock` is lockstep (`datagram`), `Link` on a connection (the default).
-    let protocol = |name: &str, framing: Option<&str>| {
+    // `Clock` is lockstep (`comline.call@1`), `Link` on a connection (the default).
+    // `Clock` is lockstep (`comline.call@1`), `Link` on a connection (the default).
+    let protocol = |name: &str, envelope: Option<&str>| {
         let mut parameters = vec![FrozenUnit::Property {
             name: "handshake".into(),
             value: ConfigValue::Str("com.acme.hello@1".into()),
         }];
-        if let Some(framing) = framing {
+        if let Some(envelope) = envelope {
             parameters.push(FrozenUnit::Property {
-                name: "framing".into(),
-                value: ConfigValue::Str(framing.into()),
+                name: "envelope".into(),
+                value: ConfigValue::Str(envelope.into()),
             });
         }
         FrozenUnit::Protocol(unit_items::Protocol {
@@ -1661,10 +1661,10 @@ fn a_third_party_handshake_runs() {
             span: (0, 0),
         })
     };
-    let mut encodings = comline_codegen::encodings::official_for("rust");
+    let mut encodings = comline_codegen::wire::official_for("rust");
     encodings.insert(
         "com.acme.hello@1".into(),
-        comline_codegen::protocol::EncodingMapping {
+        comline_codegen::protocol::WireMapping {
             type_path: "acme_encodings::Hello".into(),
             package: Some("acme-encodings".into()),
             version: Some("0.2".into()),
@@ -1675,7 +1675,7 @@ fn a_third_party_handshake_runs() {
         mode: Mode::Lib,
         schemas: vec![(
             "hello".to_string(),
-            vec![protocol("Clock", Some("datagram")), protocol("Link", None)],
+            vec![protocol("Clock", Some("comline.call@1")), protocol("Link", None)],
         )],
         package: PackageMeta {
             name: "comline-codegen-rust-hellotest".into(),
@@ -1685,11 +1685,11 @@ fn a_third_party_handshake_runs() {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings,
+        wire: encodings,
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -1712,7 +1712,7 @@ fn a_third_party_handshake_runs() {
     assert!(
         lib.contains(
             "comline_runtime::connection::Connection::accept_with(transport, Format::default(), \
-             comline_runtime::contract::Datagram2Framing, &mut acme_encodings::Hello, CONNECTION_IR_HASH)?"
+             comline_runtime::contract::Call2Envelope, &mut acme_encodings::Hello, CONNECTION_IR_HASH)?"
         ),
         "{lib}"
     );
@@ -1724,10 +1724,10 @@ fn a_third_party_handshake_runs() {
 /// `connect_with`, which the stub counts.
 #[test]
 fn a_third_party_handshake_runs_on_an_async_connection() {
-    let mut encodings = comline_codegen::encodings::official_for("rust");
+    let mut encodings = comline_codegen::wire::official_for("rust");
     encodings.insert(
         "com.acme.hello@1".into(),
-        comline_codegen::protocol::EncodingMapping {
+        comline_codegen::protocol::WireMapping {
             type_path: "acme_encodings::Hello".into(),
             package: Some("acme-encodings".into()),
             version: Some("0.2".into()),
@@ -1760,11 +1760,11 @@ fn a_third_party_handshake_runs_on_an_async_connection() {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: true,
-        encodings,
+        wire: encodings,
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -1942,9 +1942,9 @@ fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
         "Connection",
         "Call",
         "CallError",
-        "ConnectionFraming",
+        "ConnectionEnvelope",
         "Dispatch",
-        "Envelope",
+        "Outcome",
         "Fault",
         "Kind",
         "Peer",
@@ -1965,8 +1965,8 @@ fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
          error Oops {\n    message = \"oops\"\n}\n\n\
          protocol Wire {\n    function new(c: Call) -> Result ! Oops;\n    function connect(p: Peer) -> Option;\n    \
          function PROTOCOL(h: Holder) -> Vec[];\n    function ping(s: string);\n}\n\n\
-         @framing = \"datagram\"\nprotocol Lock {\n    function new(k: Kind) -> Client ! Oops;\n    \
-         function connect_with_format(t: Transport) -> Server;\n    function connect(r: Reply) -> Envelope;\n}\n",
+         @envelope = \"comline.call@1\"\nprotocol Lock {\n    function new(k: Kind) -> Client ! Oops;\n    \
+         function connect_with_format(t: Transport) -> Server;\n    function connect(r: Reply) -> Outcome;\n}\n",
     );
     vec![(
         "shapes".to_string(),
@@ -1992,11 +1992,11 @@ fn schema_names_the_generated_code_also_uses_build_async() {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: true,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -2055,11 +2055,11 @@ fn generated_bounds_are_checked_while_decoding_and_encoding() {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: ValidateOnDecode::Off,
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -2202,12 +2202,12 @@ fn arguments_and_returns_are_checked() {
 }
 "##;
 
-// ── datagram@3 + comline@2, end to end ─────────────────────────────────────
+// ── comline.call@3 + comline.handshake@2, end to end ─────────────────────────────────────
 
-/// Version 0.1.0 of a package choosing `datagram@3` and `comline@2`.
+/// Version 0.1.0 of a package choosing `comline.call@3` and `comline.handshake@2`.
 const CHAT_V1: &str = r#"
-@framing = "datagram@3"
-@handshake = { name = "comline@2", newer_consumer = "degrade" }
+@envelope = "comline.call@3"
+@handshake = { name = "comline.handshake@2", newer_consumer = "degrade" }
 protocol Chat {
     function hello(name: string) -> u32;
     function shout(text: string) -> u32;
@@ -2217,8 +2217,8 @@ protocol Chat {
 /// Version 0.2.0: `shout` moved first and `whisper` added in between. Each
 /// keeps its wire number, so an old peer still answers the right one.
 const CHAT_V2: &str = r#"
-@framing = "datagram@3"
-@handshake = { name = "comline@2", newer_consumer = "degrade" }
+@envelope = "comline.call@3"
+@handshake = { name = "comline.handshake@2", newer_consumer = "degrade" }
 protocol Chat {
     function shout(text: string) -> u32;
     function whisper(text: string) -> u32;
@@ -2234,10 +2234,10 @@ fn chat_facts(
     shape: &str,
     functions: &[(&str, u16)],
 ) -> comline_codegen::facts::PackageFacts {
-    use comline_codegen::facts::{EncodingFacts, FunctionFacts, PackageFacts, ProtocolFacts};
-    let encoding = |kind: &str, name: &str| {
-        let e = comline_core::compat::encoding(kind, name, Default::default());
-        EncodingFacts {
+    use comline_codegen::facts::{WireEntryFacts, FunctionFacts, PackageFacts, ProtocolFacts};
+    let wire_entry = |kind: &str, name: &str| {
+        let e = comline_core::compat::wire_facts(kind, name, Default::default());
+        WireEntryFacts {
             kind: e.kind,
             name: e.name,
             params: e.params,
@@ -2263,10 +2263,10 @@ fn chat_facts(
                 })
                 .collect(),
         }],
-        encodings: vec![
-            encoding("format", "packed@1"),
-            encoding("framing", "datagram@3"),
-            encoding("handshake", "comline@2"),
+        wire_entries: vec![
+            wire_entry("format", "comline.packed@1"),
+            wire_entry("envelope", "comline.call@3"),
+            wire_entry("handshake", "comline.handshake@2"),
         ],
     }
 }
@@ -2293,11 +2293,11 @@ fn chat_request(
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: Some(facts),
         dependencies: vec![],
         provenance: Default::default(),
@@ -2308,7 +2308,7 @@ fn chat_request(
 /// `c2_new` (0.2.0, functions reordered and one added), and `c2_alien` (the
 /// 0.1.0 schema under another package id). `c2_new`'s tests run against
 /// the other two.
-fn check_comline2_crates(label: &str, async_api: bool, behaviour: &str) {
+fn check_handshake2_crates(label: &str, async_api: bool, behaviour: &str) {
     const ID: &str = "0123456789abcdef0123456789abcdef";
     const ALIEN: &str = "fedcba9876543210fedcba9876543210";
     let old = chat_request(
@@ -2349,7 +2349,7 @@ fn check_comline2_crates(label: &str, async_api: bool, behaviour: &str) {
         lib.contains("pub const PACKAGE: per_protocol::PackageFacts<'static>"),
         "{lib}"
     );
-    assert!(lib.contains("Datagram3Framing"), "{lib}");
+    assert!(lib.contains("Call3Envelope"), "{lib}");
     let chat = fs::read_to_string(dir.join("new/src/chat.rs")).unwrap();
     // `whisper` is called by its wire number, 2, though it's declared second.
     assert!(
@@ -2413,11 +2413,11 @@ fn check_comline2_crates(label: &str, async_api: bool, behaviour: &str) {
 /// server lacks fails locally (`newer_consumer = degrade`), saying which;
 /// and a server of another package is refused, at both ends.
 #[test]
-fn datagram3_and_comline2_connect_two_versions() {
-    check_comline2_crates("sync", false, COMLINE2_BEHAVIOUR);
+fn datagram3_and_handshake2_connect_two_versions() {
+    check_handshake2_crates("sync", false, HANDSHAKE2_BEHAVIOUR);
 }
 
-const COMLINE2_BEHAVIOUR: &str = r##"
+const HANDSHAKE2_BEHAVIOUR: &str = r##"
 use std::thread;
 
 use comline_runtime::contract::{CallError, Fault, Peer, Reason, RuntimeError, Side};
@@ -2477,13 +2477,13 @@ fn another_package_is_refused_at_both_ends() {
 }
 "##;
 
-/// [`COMLINE2_BEHAVIOUR`], async.
+/// [`HANDSHAKE2_BEHAVIOUR`], async.
 #[test]
-fn async_datagram3_and_comline2_connect_two_versions() {
-    check_comline2_crates("async", true, ASYNC_COMLINE2_BEHAVIOUR);
+fn async_datagram3_and_handshake2_connect_two_versions() {
+    check_handshake2_crates("async", true, ASYNC_HANDSHAKE2_BEHAVIOUR);
 }
 
-const ASYNC_COMLINE2_BEHAVIOUR: &str = r##"
+const ASYNC_HANDSHAKE2_BEHAVIOUR: &str = r##"
 use comline_runtime::connection::AsyncPeer;
 use comline_runtime::transport::async_duplex;
 use comline_runtime::contract::{CallError, Fault, Reason, RuntimeError, Side};
@@ -2541,7 +2541,7 @@ async fn another_package_is_refused_at_both_ends() {
 "##;
 
 /// Wire numbers come from the facts or not at all: a package choosing
-/// `datagram@3` with no facts, or with facts older than its schema, is
+/// `comline.call@3` with no facts, or with facts older than its schema, is
 /// refused, never numbered by position.
 #[test]
 fn datagram3_without_its_facts_is_refused() {
@@ -2634,7 +2634,7 @@ fn documented_crates_show_the_entry_points_and_hide_the_plumbing() {
         req
     };
 
-    // `comline@2` on `datagram@3`, a nested protocol: every entry point.
+    // `comline.handshake@2` on `comline.call@3`, a nested protocol: every entry point.
     let dir = write_generated_crate(&shared, "nested", &package(&corpus_fixture("nested_protocol"), false));
     build_and_document(&dir, &target);
     let doc = target.join("doc/documented");
@@ -2647,7 +2647,7 @@ fn documented_crates_show_the_entry_points_and_hide_the_plumbing() {
         "struct.Services.html",
         "struct.Absent.html",
         "type.Connection.html",
-        "type.Framing.html",
+        "type.Envelope.html",
         "type.Format.html",
         "fn.negotiated.html",
         "chat/admin/trait.Admin.html",
@@ -2681,10 +2681,10 @@ fn documented_crates_show_the_entry_points_and_hide_the_plumbing() {
     let shapes = [
         ("async", corpus_fixture("connections_async"), true),
         ("jsonrpc", corpus_fixture("connections_jsonrpc"), false),
-        ("datagram2", corpus_fixture("connections"), false),
+        ("call2", corpus_fixture("connections"), false),
         ("none", corpus_fixture("handshake_none"), false),
         ("lockstep", common::lockstep(corpus_fixture("protocol")), false),
-        ("lockstep-jsonrpc", corpus_fixture("framing_jsonrpc"), false),
+        ("lockstep-jsonrpc", corpus_fixture("envelope_jsonrpc"), false),
         ("types", corpus_fixture("primitives"), false),
     ];
     for (label, fx, async_api) in shapes {
@@ -2695,7 +2695,7 @@ fn documented_crates_show_the_entry_points_and_hide_the_plumbing() {
 }
 
 /// Protocols named like what the package module declares or imports
-/// (`Connection`, `Framing`, `Transport`, `Peer`, ...) build: a protocol's
+/// (`Connection`, `Envelope`, `Transport`, `Peer`, ...) build: a protocol's
 /// name is its trait's, and becomes a generic parameter of `Services`,
 /// which can't hide the types its signatures use.
 #[test]
@@ -2703,7 +2703,7 @@ fn protocols_named_like_the_package_modules_types_build() {
     use comline_core::schema::ir::frozen::unit::FrozenUnit;
     const NAMES: &[&str] = &[
         "Connection",
-        "Framing",
+        "Envelope",
         "Transport",
         "AsyncTransport",
         "Peer",
@@ -2712,7 +2712,7 @@ fn protocols_named_like_the_package_modules_types_build() {
         "Reason",
         "Negotiated",
         "Negotiation",
-        "Comline2Handshake",
+        "Handshake2",
         "Unavailable",
         "Absent",
         "Result",
@@ -2721,14 +2721,14 @@ fn protocols_named_like_the_package_modules_types_build() {
     let shared = std::env::temp_dir().join(format!("comline-rust-names-{}", std::process::id()));
     let _ = fs::remove_dir_all(&shared);
     let target = shared.join("target");
-    // `comline@2` on `datagram@3`; the default `datagram@2` / `comline@1`;
+    // `comline.handshake@2` on `comline.call@3`; the default `comline.call@2` / `comline.handshake@1`;
     // and each of them async.
     for (label, name, async_api) in [
-        ("comline2", "handshake_comline2", false),
-        ("comline2-async", "handshake_comline2", true),
-        ("datagram2", "connections", false),
-        ("datagram2-async", "connections_async", true),
-        ("datagram3", "framing_datagram3", false),
+        ("handshake2", "handshake_2", false),
+        ("handshake2-async", "handshake_2", true),
+        ("call2", "connections", false),
+        ("call2-async", "connections_async", true),
+        ("call3", "envelope_call3", false),
     ] {
         let mut fx = corpus_fixture(name);
         let units = &mut fx.schemas[0].1;
@@ -2764,7 +2764,7 @@ fn protocols_named_like_the_package_modules_types_build() {
 // ── a side that provides a subset (comline-rust#133) ────────────────────────
 
 /// `connections_subset`: two applications in one package, `Chat` and `Admin`
-/// the server's, `Events` and `Alerts` the client's, on `comline@2`.
+/// the server's, `Events` and `Alerts` the client's, on `comline.handshake@2`.
 fn subset_request(async_api: bool) -> GenerateRequest {
     // `lib` mode can't have a schema and a namespace of deeper schemas of the
     // same name, so the second application is a sibling of the first.
@@ -2900,7 +2900,7 @@ fn providing_every_protocol_is_the_struct_literal() {
 #[test]
 fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
     use comline_runtime::connection::Connection;
-    use comline_runtime::contract::Datagram3Framing;
+    use comline_runtime::contract::Call3Envelope;
     use subsettest::{handshake, negotiated, Format, Negotiation, CONNECTION_IR_HASH};
     use subsettest::{P_ADMIN_ADMIN, P_CONFORMANCE_CHAT};
 
@@ -2914,7 +2914,7 @@ fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
     });
     let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]).unwrap();
     let mut conn =
-        Connection::connect_with(a, Format::default(), Datagram3Framing, &mut handshake, CONNECTION_IR_HASH).unwrap();
+        Connection::connect_with(a, Format::default(), Call3Envelope, &mut handshake, CONNECTION_IR_HASH).unwrap();
     let agreed = handshake.negotiated().cloned().unwrap();
     Peer::extensions(&mut conn).insert(Negotiation { negotiated: agreed, unavailable: None });
     assert_eq!(ChatSender::new(&mut conn).send(4).unwrap(), 5);
@@ -3047,7 +3047,7 @@ async fn providing_every_protocol_is_the_struct_literal() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
     use comline_runtime::connection::AsyncConnection;
-    use comline_runtime::contract::Datagram3Framing;
+    use comline_runtime::contract::Call3Envelope;
     use subsettest::{handshake, negotiated, Format, Negotiation, CONNECTION_IR_HASH};
     use subsettest::{P_ADMIN_ADMIN, P_CONFORMANCE_CHAT};
 
@@ -3061,7 +3061,7 @@ async fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
     });
     let mut handshake = handshake(&[], &[P_CONFORMANCE_CHAT]).unwrap();
     let client =
-        AsyncConnection::connect_with(dialler, Format::default(), Datagram3Framing, &mut handshake, CONNECTION_IR_HASH)
+        AsyncConnection::connect_with(dialler, Format::default(), Call3Envelope, &mut handshake, CONNECTION_IR_HASH)
             .await
             .unwrap();
     let to_server = client.handle();

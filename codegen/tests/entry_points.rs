@@ -68,7 +68,7 @@ fn header(source: &str) -> String {
 
 #[test]
 fn the_package_module_opens_with_what_to_use() {
-    // A package that serves, and calls back: `datagram@2`, both sides.
+    // A package that serves, and calls back: `comline.call@2`, both sides.
     let both = files(&fixture("connections"), Mode::Code, false);
     let connection = file(&both, "connection.rs");
     assert!(first_item(connection).starts_with("//!"), "{connection}");
@@ -86,10 +86,10 @@ fn the_package_module_opens_with_what_to_use() {
     }
 
     // One that only serves: nothing to pass `connect`.
-    let served = files(&fixture("framing_datagram3"), Mode::Code, false);
+    let served = files(&fixture("envelope_call3"), Mode::Code, false);
     let doc = header(file(&served, "connection.rs"));
     assert!(doc.contains("[`connect`]`(transport)`"), "{doc}");
-    assert!(doc.contains("`datagram@3` framing"), "{doc}");
+    assert!(doc.contains("`comline.call@3` envelope"), "{doc}");
     assert!(!doc.contains("ClientServices"), "{doc}");
 
     // Async: awaited, run, called through a handle.
@@ -231,8 +231,8 @@ fn the_runtime_is_imported_not_spelled_out_in_every_signature() {
         ("connections", false),
         ("connections_async", true),
         ("connections_jsonrpc", false),
-        ("framing_datagram3", false),
-        ("handshake_comline2", false),
+        ("envelope_call3", false),
+        ("handshake_2", false),
         ("handshake_none", false),
         ("nested_protocol", false),
     ] {
@@ -273,18 +273,18 @@ fn the_aliases_name_the_connection_the_package_runs_on() {
             .join("\n")
     };
     assert_eq!(
-        alias("framing_datagram3", false),
+        alias("envelope_call3", false),
         "pub type Format = comline_runtime::format::Packed;\n\
-         pub type Framing = comline_runtime::contract::Datagram3Framing;\n\
-         pub type Connection<T> = comline_runtime::connection::Connection<T, Format, Framing>;"
+         pub type Envelope = comline_runtime::contract::Call3Envelope;\n\
+         pub type Connection<T> = comline_runtime::connection::Connection<T, Format, Envelope>;"
     );
     assert_eq!(
         alias("connections_jsonrpc", false),
         "pub type Format = comline_runtime::format::Packed;\n\
-         pub type Framing = comline_runtime::framing::JsonRpcFraming;\n\
-         pub type Connection<T> = comline_runtime::connection::Connection<T, comline_runtime::format::Json, Framing>;"
+         pub type Envelope = comline_runtime::envelope::JsonRpcEnvelope;\n\
+         pub type Connection<T> = comline_runtime::connection::Connection<T, comline_runtime::format::Json, Envelope>;"
     );
-    // `datagram@2` is the runtime's default framing: nothing to name.
+    // `comline.call@2` is the runtime's default envelope: nothing to name.
     assert_eq!(
         alias("connections", false),
         "pub type Format = comline_runtime::format::Packed;\n\
@@ -350,7 +350,7 @@ fn connect_says_what_it_takes() {
         connection.contains("/// `services`, which the server calls."),
         "{connection}"
     );
-    let without = files(&fixture("framing_datagram3"), Mode::Code, false);
+    let without = files(&fixture("envelope_call3"), Mode::Code, false);
     let connection = file(&without, "connection.rs");
     // `connect` takes no `services` here, so it doesn't promise to provide any.
     assert!(
@@ -383,7 +383,7 @@ fn a_schema_named_like_a_root_type_is_refused_in_lib_mode() {
         "Transport",
         "RuntimeError",
     ] {
-        let mut fx = fixture("framing_datagram3");
+        let mut fx = fixture("envelope_call3");
         let units: Vec<FrozenUnit> = fx.schemas[0].1.clone();
         fx.schemas = vec![(name.to_string(), units)];
         let refused = generate_rust(&request(&fx, Mode::Lib, false))

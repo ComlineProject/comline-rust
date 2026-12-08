@@ -11,7 +11,7 @@
 //!   module registers, and a `Sender` that calls it through the connection.
 //!   An async package gets the async versions of both.
 //!
-//! [`Protocol`] holds what's decided about a protocol once (its framing, its
+//! [`Protocol`] holds what's decided about a protocol once (its envelope, its
 //! handshake, whether it's on the connection or async), so the dispatcher,
 //! the client and the file's constants all read the same answers.
 
@@ -46,7 +46,7 @@ pub struct Protocol<'c, 'r> {
     pub ident: String,
     pub functions: Vec<Function<'c>>,
 
-    pub framing: Encoding<'r>,
+    pub envelope: Encoding<'r>,
     /// Handlers take the peer, the dispatcher is provided on a
     /// `Connection`, and a sender calls through any `Peer`.
     pub connection: bool,
@@ -64,7 +64,7 @@ pub struct Protocol<'c, 'r> {
 
     /// On a connection: the number its frames carry.
     pub number: u16,
-    /// The framing calls by number, so its dispatcher matches numbers.
+    /// The envelope calls by number, so its dispatcher matches numbers.
     pub by_id: bool,
     /// When the handshake compares schemas per protocol, what each
     /// function's call is checked by before it's sent: its wire number. By
@@ -83,7 +83,7 @@ impl<'c, 'r> Protocol<'c, 'r> {
         let req = ctx.req;
         let parameters = &item.parameters;
 
-        let connection = connections::on_connection_among(&req.schemas, req.packages(), &req.encodings, parameters);
+        let connection = connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters);
         let handshake = ctx.handshake_of(parameters);
         let mut functions = Function::all_of(fcx, &item.name, parameters, &item.functions)?;
 
@@ -109,7 +109,7 @@ impl<'c, 'r> Protocol<'c, 'r> {
             name: &item.name,
             ident: ident(&item.name),
             functions,
-            framing: ctx.framing_of(parameters),
+            envelope: ctx.envelope_of(parameters),
             connection,
             asynchronous: connection && req.async_api,
             no_handshake: handshake.is_none(),
@@ -134,20 +134,20 @@ impl<'c, 'r> Protocol<'c, 'r> {
             true => fcx.mark_text("AsyncConnection"),
             false => fcx.mark_text("Connection"),
         };
-        let framing = self.framing.path();
+        let envelope = self.envelope.path();
 
-        let open = match (self.explicit_framing(), self.no_handshake, self.asynchronous, &self.custom_handshake) {
+        let open = match (self.explicit_envelope(), self.no_handshake, self.asynchronous, &self.custom_handshake) {
             (_, false, _, Some(handshake)) => format!(
-                "`{conn}::accept_with(transport, format, {framing}, &mut {}, CONNECTION_IR_HASH)`",
+                "`{conn}::accept_with(transport, format, {envelope}, &mut {}, CONNECTION_IR_HASH)`",
                 handshake.path()
             ),
             (_, true, false, _) => format!("`{conn}::accept_with` and `NoHandshake` (`@handshake = \"none\"`)"),
             (_, true, true, _) => format!("`{conn}::new_unverified` (`@handshake = \"none\"`)"),
             (false, false, _, None) => format!("`{conn}::accept(transport, format, CONNECTION_IR_HASH)`"),
             (true, false, false, None) => format!(
-                "`{conn}::accept_with(transport, format, {framing}, &mut ComlineHandshake, CONNECTION_IR_HASH)`"
+                "`{conn}::accept_with(transport, format, {envelope}, &mut Handshake1, CONNECTION_IR_HASH)`"
             ),
-            (true, false, true, None) => format!("`{conn}::handshake(transport, format, {framing}, CONNECTION_IR_HASH)`"),
+            (true, false, true, None) => format!("`{conn}::handshake(transport, format, {envelope}, CONNECTION_IR_HASH)`"),
         };
         let open = match connections::Provider::of(parameters) {
             connections::Provider::Client => open.replace("::accept", "::connect"),
@@ -182,20 +182,20 @@ impl<'c, 'r> Protocol<'c, 'r> {
         })
     }
 
-    /// Whether the framing is passed explicitly: anything but the framing
+    /// Whether the envelope is passed explicitly: anything but the envelope
     /// the runtime's types default to on this kind of protocol.
-    pub fn explicit_framing(&self) -> bool {
-        !self.framing.is_runtime_default_framing(self.connection)
+    pub fn explicit_envelope(&self) -> bool {
+        !self.envelope.is_runtime_default_envelope(self.connection)
     }
 
-    /// What its helpers encode with: a format writing its framing's grammar
+    /// What its helpers encode with: a format writing its envelope's grammar
     /// (JSON for jsonrpc), else the package's `Format`. With the name docs
     /// say it by.
     pub fn format(&self, fcx: &FileContext<'_, 'r>) -> Result<(rust::Tokens, &'r str)> {
-        if self.framing.grammar().is_none() {
+        if self.envelope.grammar().is_none() {
             return Ok((quote!(Format), "Format"));
         }
-        let format = fcx.ctx.format_for(self.framing)?;
+        let format = fcx.ctx.format_for(self.envelope)?;
         Ok((fcx.encoding_type(&format), format.type_name()))
     }
 }

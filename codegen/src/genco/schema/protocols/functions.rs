@@ -45,7 +45,7 @@ pub struct Arg {
 /// One function of a protocol, as everything generated for it names it.
 pub struct Function<'c> {
     /// The number a call to it carries: its position, or its wire number
-    /// under a framing that calls by number.
+    /// under an envelope that calls by number.
     pub call: u16,
     /// What a call names it on the wire, and the call table holds: the
     /// schema's name, or under JSON-RPC's qualified method names

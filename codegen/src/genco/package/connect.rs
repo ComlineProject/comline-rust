@@ -7,7 +7,7 @@
 //! keeps answering calls until the peer leaves.
 //!
 //! Each function picks the runtime constructor that fits the connection: a
-//! default framing and handshake use the plain constructors, anything else
+//! default envelope and handshake use the plain constructors, anything else
 //! goes through the `*_with` ones, and an async package gets the async
 //! versions.
 
@@ -138,39 +138,39 @@ fn body(shape: &Shape, side: &Option<Side>, open: &str, called: &[Provided]) -> 
 
 
 /// The expression opening the connection on `side` (`accept` or
-/// `connect`), as the framing and handshake have it.
+/// `connect`), as the envelope and handshake have it.
 fn open(shape: &Shape, side: &str) -> String {
     let conn = shape.conn();
     let value = format!("{}::default()", shape.format_path());
     let awaited = if shape.asynchronous { ".await" } else { "" };
-    let framing = shape.framing.path();
+    let envelope = shape.envelope.path();
 
     if shape.negotiates {
         // `handshake`, built by the caller from what it lists: its outcome
         // is kept.
-        return format!("{conn}::{side}_with(transport, {value}, {framing}, &mut handshake, CONNECTION_IR_HASH){awaited}?");
+        return format!("{conn}::{side}_with(transport, {value}, {envelope}, &mut handshake, CONNECTION_IR_HASH){awaited}?");
     }
 
     // A handshake other than the one the runtime's constructors run (and not `none`) runs through
-    // `accept_with` / `connect_with` whatever the framing is.
+    // `accept_with` / `connect_with` whatever the envelope is.
     let handshake = shape.handshake.as_ref().map(|h| h.path());
     let custom = shape.handshake.as_ref().filter(|h| !h.is_runtime_default_handshake()).map(|h| h.path());
 
     match (shape.typed, shape.unverified, shape.asynchronous) {
         (false, false, _) => match custom {
-            Some(custom) => format!("{conn}::{side}_with(transport, {value}, {framing}, &mut {custom}, CONNECTION_IR_HASH){awaited}?"),
+            Some(custom) => format!("{conn}::{side}_with(transport, {value}, {envelope}, &mut {custom}, CONNECTION_IR_HASH){awaited}?"),
             None => format!("{conn}::{side}(transport, {value}, CONNECTION_IR_HASH){awaited}?"),
         },
         (false, true, _) => format!("{conn}::new_unverified(transport, {value})"),
         (true, false, false) => format!(
-            "{conn}::{side}_with(transport, {value}, {framing}, &mut {}, CONNECTION_IR_HASH)?",
+            "{conn}::{side}_with(transport, {value}, {envelope}, &mut {}, CONNECTION_IR_HASH)?",
             handshake.unwrap_or_default()
         ),
         (true, false, true) if custom.is_some() => format!(
-            "{conn}::{side}_with(transport, {value}, {framing}, &mut {}, CONNECTION_IR_HASH).await?",
+            "{conn}::{side}_with(transport, {value}, {envelope}, &mut {}, CONNECTION_IR_HASH).await?",
             handshake.unwrap_or_default()
         ),
-        (true, false, true) => format!("{conn}::handshake(transport, {value}, {framing}, CONNECTION_IR_HASH).await?"),
-        (true, true, _) => format!("{conn}::with_framing_unverified(transport, {value}, {framing})"),
+        (true, false, true) => format!("{conn}::handshake(transport, {value}, {envelope}, CONNECTION_IR_HASH).await?"),
+        (true, true, _) => format!("{conn}::with_envelope_unverified(transport, {value}, {envelope})"),
     }
 }

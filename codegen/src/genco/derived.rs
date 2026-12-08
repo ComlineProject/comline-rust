@@ -33,12 +33,12 @@ pub fn derived_names(req: &GenerateRequest, units: &[FrozenUnit]) -> Vec<Derived
         };
         any_protocol = true;
 
-        let connection = connections::on_connection_among(&req.schemas, req.packages(), &req.encodings, parameters);
+        let connection = connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters);
         any_connection |= connection;
-        // A framing that writes no grammar of its own carries what the
+        // An envelope that writes no grammar of its own carries what the
         // package's `Format` encodes.
-        let framing = Encoding::of(&req.encodings, &connections::framing_name(parameters));
-        any_formatted |= framing.grammar().is_none();
+        let envelope = Encoding::of(&req.wire, &connections::envelope_name(parameters));
+        any_formatted |= envelope.grammar().is_none();
 
         derived.push(Derived::new(format!("{proto}Error"), format!("protocol `{proto}`'s error union")));
         // An async protocol's dispatcher and sender say so in their names.

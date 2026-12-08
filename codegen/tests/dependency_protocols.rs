@@ -39,17 +39,17 @@ fn request(fx: &Fixture, mode: Mode) -> GenerateRequest {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: ValidateOnDecode::Off,
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies,
         provenance: Default::default(),
     };
     if facts::needed_in(&req) {
-        req.facts = Some(comline_conformance::facts_for(&own, "packed@1"));
+        req.facts = Some(comline_conformance::facts_for(&own, "comline.packed@1"));
     }
     req
 }
@@ -113,7 +113,7 @@ fn a_dependencys_protocol_is_off_the_package_connection_beside_the_packages_own(
     let chat = facts.protocols[0].number;
 
     // The connection carries only `Chat`, and so does the Hello.
-    let connection = connections::package_connection_among(&req.schemas, req.packages(), &req.encodings)
+    let connection = connections::package_connection_among(&req.schemas, req.packages(), &req.wire)
         .unwrap()
         .expect("the package's own protocol is on a connection");
     let served: Vec<_> = connection
@@ -174,7 +174,7 @@ fn a_dependencys_protocol_is_off_the_package_connection_beside_the_packages_own(
 /// the server side provides, or the client side when `client`.
 fn jsonrpc_protocol(name: &str, function: &str, client: bool) -> FrozenUnit {
     let mut parameters = vec![FrozenUnit::Property {
-        name: "framing".to_string(),
+        name: "envelope".to_string(),
         value: ConfigValue::Str("jsonrpc".to_string()),
     }];
     if client {
@@ -226,7 +226,7 @@ fn a_dependencys_jsonrpc_function_name_is_no_clash_with_the_packages_own() {
         let req = request(&fixture(vec![chat(), events()]), mode);
         // A check that counts the dependency's protocol refuses it...
         assert!(
-            connections::check(&req.schemas, &req.encodings).is_err(),
+            connections::check(&req.schemas, &req.wire).is_err(),
             "{mode:?}: the fixture clashes when the dependency's protocol is counted"
         );
         // ...and generation doesn't.

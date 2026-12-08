@@ -91,9 +91,9 @@
       "title": "`validate_on_decode`"
     },
     {
-      "description": "`@framing = \"jsonrpc\"` (or as the package default)",
-      "id": "framing-jsonrpc",
-      "title": "JSON-RPC framing"
+      "description": "`@envelope = \"jsonrpc\"` (or as the package default)",
+      "id": "envelope-jsonrpc",
+      "title": "JSON-RPC envelope"
     },
     {
       "description": "`@handshake = \"none\"` (or as the package default)",
@@ -101,17 +101,17 @@
       "title": "no handshake"
     },
     {
-      "description": "`@framing = \"datagram@3\"` (or as the package default): calls addressed by wire numbers",
-      "id": "framing-datagram3",
-      "title": "`datagram@3` framing"
+      "description": "`@envelope = \"comline.call@3\"` (or as the package default): calls addressed by wire numbers",
+      "id": "envelope-call3",
+      "title": "`comline.call@3` envelope"
     },
     {
-      "description": "`@handshake = \"comline@2\"` (or as the package default): compatibility checked by each version's facts, calls the peer lacks failing locally",
-      "id": "handshake-comline2",
-      "title": "`comline@2` handshake"
+      "description": "`@handshake = \"comline.handshake@2\"` (or as the package default): compatibility checked by each version's facts, calls the peer lacks failing locally",
+      "id": "handshake-2",
+      "title": "`comline.handshake@2` handshake"
     },
     {
-      "description": "protocols on a connection, with calls in both directions: `datagram@3` (the default) or `datagram@2`, or `@provider = Client` / `Multiple`",
+      "description": "protocols on a connection, with calls in both directions: `comline.call@3` (the default) or `comline.call@2`, or `@provider = Client` / `Multiple`",
       "id": "connections",
       "title": "connections"
     },
@@ -121,9 +121,9 @@
       "title": "`async`"
     },
     {
-      "description": "`wire.format = \"packed@1\"`, the default: fixed-width fields, no tags",
+      "description": "`wire.format = \"comline.packed@1\"`, the default: fixed-width fields, no tags",
       "id": "format-packed",
-      "title": "the `packed@1` format"
+      "title": "the `comline.packed@1` format"
     },
     {
       "description": "`wire.format = \"json@1\"`",
@@ -160,7 +160,8 @@
             "validators",
             "validators_on_decode",
             "lockstep",
-            "bounds"
+            "bounds",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",
@@ -201,8 +202,8 @@
             "validators",
             "validators_on_decode",
             "handshake_none",
-            "framing_datagram3",
-            "handshake_comline2",
+            "envelope_call3",
+            "handshake_2",
             "connections",
             "connections_async",
             "connections_jsonrpc",
@@ -234,6 +235,31 @@
           "note": null,
           "proven_by": [
             "enum_basic"
+          ],
+          "since": null,
+          "state": "supported",
+          "tracking": null
+        },
+        "envelope-call3": {
+          "note": null,
+          "proven_by": [
+            "envelope_call3",
+            "handshake_2",
+            "connections_default",
+            "dependency_protocol",
+            "dependency_and_own_protocols",
+            "nested_protocol",
+            "connections_subset"
+          ],
+          "since": null,
+          "state": "supported",
+          "tracking": null
+        },
+        "envelope-jsonrpc": {
+          "note": null,
+          "proven_by": [
+            "envelope_jsonrpc",
+            "connections_jsonrpc"
           ],
           "since": null,
           "state": "supported",
@@ -296,8 +322,8 @@
             "validators",
             "validators_on_decode",
             "handshake_none",
-            "framing_datagram3",
-            "handshake_comline2",
+            "envelope_call3",
+            "handshake_2",
             "lockstep",
             "connections",
             "connections_async",
@@ -311,35 +337,10 @@
           "state": "supported",
           "tracking": null
         },
-        "framing-datagram3": {
+        "handshake-2": {
           "note": null,
           "proven_by": [
-            "framing_datagram3",
-            "handshake_comline2",
-            "connections_default",
-            "dependency_protocol",
-            "dependency_and_own_protocols",
-            "nested_protocol",
-            "connections_subset"
-          ],
-          "since": null,
-          "state": "supported",
-          "tracking": null
-        },
-        "framing-jsonrpc": {
-          "note": null,
-          "proven_by": [
-            "framing_jsonrpc",
-            "connections_jsonrpc"
-          ],
-          "since": null,
-          "state": "supported",
-          "tracking": null
-        },
-        "handshake-comline2": {
-          "note": null,
-          "proven_by": [
-            "handshake_comline2",
+            "handshake_2",
             "connections_default",
             "dependency_protocol",
             "dependency_and_own_protocols",
@@ -370,7 +371,8 @@
             "validators",
             "validators_on_decode",
             "dependency_protocol",
-            "dependency_and_own_protocols"
+            "dependency_and_own_protocols",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",
@@ -405,7 +407,8 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "connections_subset"
+            "connections_subset",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",
@@ -420,7 +423,8 @@
             "cross_schema",
             "validators",
             "validators_on_decode",
-            "bounds"
+            "bounds",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",
@@ -433,10 +437,10 @@
             "error_shapes",
             "validators",
             "validators_on_decode",
-            "framing_jsonrpc",
+            "envelope_jsonrpc",
             "handshake_none",
-            "framing_datagram3",
-            "handshake_comline2",
+            "envelope_call3",
+            "handshake_2",
             "lockstep",
             "connections",
             "connections_async",
@@ -475,7 +479,8 @@
             "chars",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "nested_protocol"
+            "nested_protocol",
+            "dependency_imports"
           ],
           "since": null,
           "state": "supported",

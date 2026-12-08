@@ -16,11 +16,11 @@ fn code_req(schemas: &[(String, Vec<FrozenUnit>)]) -> GenerateRequest {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
@@ -39,29 +39,29 @@ fn lib_req(schemas: &[(String, Vec<FrozenUnit>)]) -> GenerateRequest {
             language: "rust".into(),
             version: comline_codegen_rust::LANG_VERSION.into(),
         },
-        wire_format: "packed@1".into(),
+        wire_format: "comline.packed@1".into(),
         external_std: false,
         validate_on_decode: Default::default(),
         async_api: false,
-        encodings: comline_codegen::encodings::official_for("rust"),
+        wire: comline_codegen::wire::official_for("rust"),
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
     }
 }
 
-/// `units` with `@framing = "datagram"` on every protocol that names none:
+/// `units` with `@envelope = "comline.call@1"` on every protocol that names none:
 /// the lockstep `Client` / `Server`, now that a connection is the default.
 fn lockstep(mut units: Vec<FrozenUnit>) -> Vec<FrozenUnit> {
     for unit in &mut units {
         if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = unit {
             if !parameters
                 .iter()
-                .any(|p| matches!(p, FrozenUnit::Property { name, .. } if name == "framing"))
+                .any(|p| matches!(p, FrozenUnit::Property { name, .. } if name == "envelope"))
             {
                 parameters.push(FrozenUnit::Property {
-                    name: "framing".into(),
-                    value: ConfigValue::Str("datagram".into()),
+                    name: "envelope".into(),
+                    value: ConfigValue::Str("comline.call@1".into()),
                 });
             }
         }
@@ -331,15 +331,15 @@ fn protocol_errors_map_to_ordinals_and_a_union() {
     // per-protocol union + From impl
     assert!(src.contains("pub enum ChatError {\n    Rejected(Rejected),\n}"));
     assert!(src.contains("impl From<ChatSendError> for ChatError"));
-    // dispatcher records the error at its ordinal on the framing-agnostic Reply
+    // dispatcher records the error at its ordinal on the envelope-agnostic Reply
     assert!(src.contains("reply.err(0u16, &body);"));
     assert!(src.contains("reply.ok(&body);"));
     assert!(src.contains("fn calls(&self) -> &'static [&'static str] {"));
     // client maps that ordinal back
-    assert!(src.contains("Envelope::Err { id: 0u16, body } =>"));
+    assert!(src.contains("Outcome::Err { id: 0u16, body } =>"));
     // `-> ()` (Unit) is request/response with an empty ack
     assert!(src.contains("fn ping(&self) -> Result<(), Fault<ChatPingError>>;"));
-    // both addresses on the wire; the framing picks
+    // both addresses on the wire; the envelope picks
     assert!(src.contains(r#"self.0.call(Call::new(1, "ping"), &())"#));
     // a `str` arg is borrowed
     assert!(src.contains("fn send(&self, body: &str) -> Result<(), Fault<ChatSendError>>;"));
@@ -356,7 +356,7 @@ fn protocol_errors_map_to_ordinals_and_a_union() {
     assert!(src.contains("Err(Fault::App(never)) => match never {},"));
     assert!(src.contains("Err(Fault::App(ChatSendError::Rejected(e))) => {"));
     // and the client turns a peer's fault back into a runtime error
-    assert!(src.contains("Envelope::Fault => Err(CallError::Runtime(RuntimeError::Provider)),"));
+    assert!(src.contains("Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),"));
 
     // the `message` the schema requires is what `Display` renders
     assert!(src.contains("impl core::fmt::Display for Rejected {"));
@@ -417,12 +417,12 @@ fn timeout_ms_annotation_emits_call_with_timeout() {
 }
 
 #[test]
-fn framing_annotation_selects_jsonrpc_for_the_connect_and_serve_helpers() {
-    // @framing = "jsonrpc" protocol Rpc { function now() -> u32; }
+fn envelope_annotation_selects_jsonrpc_for_the_connect_and_serve_helpers() {
+    // @envelope = "jsonrpc" protocol Rpc { function now() -> u32; }
     let proto = FrozenUnit::Protocol(unit_items::Protocol {
         docstring: "Rpc".to_string(),
         parameters: vec![FrozenUnit::Property {
-            name: "framing".to_string(),
+            name: "envelope".to_string(),
             value: ConfigValue::Str("jsonrpc".into()),
         }],
         name: "Rpc".to_string(),
@@ -443,23 +443,23 @@ fn framing_annotation_selects_jsonrpc_for_the_connect_and_serve_helpers() {
         .remove(0)
         .contents;
 
-    // the runtime reads the framing's name itself, so the trait isn't imported
-    assert!(!src.contains("\n    Framing,\n"));
-    // the client wraps a `Client` pinned to the JSON-RPC framing
+    // the runtime reads the envelope's name itself, so the trait isn't imported
+    assert!(!src.contains("\n    Envelope,\n"));
+    // the client wraps a `Client` pinned to the JSON-RPC envelope
     // (imported, not spelled out in every signature)
-    assert!(src.contains("use comline_runtime::framing::JsonRpcFraming;\n"), "{src}");
-    assert!(src.contains("pub struct RpcClient<T, W>(pub Client<T, W, JsonRpcFraming>);"));
-    // connect / serve pass the framing explicitly
-    assert!(src.contains("let framing = JsonRpcFraming;"));
+    assert!(src.contains("use comline_runtime::envelope::JsonRpcEnvelope;\n"), "{src}");
+    assert!(src.contains("pub struct RpcClient<T, W>(pub Client<T, W, JsonRpcEnvelope>);"));
+    // connect / serve pass the envelope explicitly
+    assert!(src.contains("let envelope = JsonRpcEnvelope;"));
     assert!(src
-        .contains("Ok(Self(Client::connect_with_framing(transport, format, framing, IR_HASH)?))"));
-    assert!(src.contains("Server::with_framing(self, format, framing).serve(transport, IR_HASH)"));
+        .contains("Ok(Self(Client::connect_with_envelope(transport, format, envelope, IR_HASH)?))"));
+    assert!(src.contains("Server::with_envelope(self, format, envelope).serve(transport, IR_HASH)"));
     // the datagram default never appears for an all-JSON-RPC schema
-    assert!(!src.contains("DatagramFraming"));
+    assert!(!src.contains("Call1Envelope"));
     assert!(!src.contains("Client::connect(transport, format, IR_HASH)"));
 }
 
-/// A protocol with no `@framing` of its own, plus a plain (annotated) one for
+/// A protocol with no `@envelope` of its own, plus a plain (annotated) one for
 /// contrast.
 fn one_plain_protocol(name: &str) -> Vec<FrozenUnit> {
     vec![FrozenUnit::Protocol(unit_items::Protocol {
@@ -489,25 +489,25 @@ fn an_unknown_wire_format_is_an_error() {
     let error = generate_rust(&req).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "encoding `packed` has no rust mapping in the request: map it in comline.toml, as \
-         `encodings = { \"packed\" = \"<type>\" }`"
+        "wire entry `packed` has no rust mapping in the request: map it in comline.toml, as \
+         `wire = { \"packed\" = \"<type>\" }`"
     );
 }
 
-/// A protocol over `framing`, a namespaced one nothing in this crate knows.
-fn acme_protocol(framing: &str) -> Vec<FrozenUnit> {
+/// A protocol over `envelope`, a namespaced one nothing in this crate knows.
+fn acme_protocol(envelope: &str) -> Vec<FrozenUnit> {
     let mut units = one_plain_protocol("Lines");
     if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut units[0] {
         parameters.push(FrozenUnit::Property {
-            name: "framing".into(),
-            value: ConfigValue::Str(framing.into()),
+            name: "envelope".into(),
+            value: ConfigValue::Str(envelope.into()),
         });
     }
     units
 }
 
-fn acme(ty: &str) -> comline_codegen::protocol::EncodingMapping {
-    comline_codegen::protocol::EncodingMapping {
+fn acme(ty: &str) -> comline_codegen::protocol::WireMapping {
+    comline_codegen::protocol::WireMapping {
         type_path: ty.into(),
         package: Some("acme-encodings".into()),
         version: Some("0.2".into()),
@@ -515,21 +515,21 @@ fn acme(ty: &str) -> comline_codegen::protocol::EncodingMapping {
     }
 }
 
-/// A third party's framing, by what its mapping says its profile states.
-fn stating(grammar: Option<&str>, calls: &str) -> comline_codegen::protocol::EncodingMapping {
-    comline_codegen::protocol::EncodingMapping {
+/// A third party's envelope, by what its mapping says its profile states.
+fn stating(grammar: Option<&str>, calls: &str) -> comline_codegen::protocol::WireMapping {
+    comline_codegen::protocol::WireMapping {
         grammar: grammar.map(str::to_string),
         calls: Some(calls.to_string()),
-        ..acme("acme_encodings::LinesFraming")
+        ..acme("acme_encodings::LinesEnvelope")
     }
 }
 
 #[test]
-fn a_third_party_framing_writing_json_encodes_with_json() {
+fn a_third_party_envelope_writing_json_encodes_with_json() {
     let schemas = vec![("lines".to_string(), acme_protocol("com.acme.lines@1"))];
     let source = |grammar| {
         let mut req = lib_req(&schemas);
-        req.encodings
+        req.wire
             .insert("com.acme.lines@1".into(), stating(grammar, "by_index"));
         let files = generate_rust(&req).unwrap();
         files
@@ -539,7 +539,7 @@ fn a_third_party_framing_writing_json_encodes_with_json() {
             .contents
             .clone()
     };
-    let json = comline_codegen::encodings::official_for("rust")["json@1"]
+    let json = comline_codegen::wire::official_for("rust")["json@1"]
         .type_path
         .clone();
     let writes_json = source(Some("json"));
@@ -550,7 +550,7 @@ fn a_third_party_framing_writing_json_encodes_with_json() {
 }
 
 #[test]
-fn a_third_party_framing_naming_its_calls_takes_method_names() {
+fn a_third_party_envelope_naming_its_calls_takes_method_names() {
     let mut units = one_plain_protocol("Lines");
     if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut units[0] {
         parameters.push(FrozenUnit::Property {
@@ -558,7 +558,7 @@ fn a_third_party_framing_naming_its_calls_takes_method_names() {
             value: ConfigValue::Name("Client".into()),
         });
         parameters.push(FrozenUnit::Property {
-            name: "framing".into(),
+            name: "envelope".into(),
             value: ConfigValue::Dict(vec![
                 ("name".into(), ConfigValue::Str("com.acme.lines@1".into())),
                 ("method_names".into(), ConfigValue::Name("qualified".into())),
@@ -567,7 +567,7 @@ fn a_third_party_framing_naming_its_calls_takes_method_names() {
     }
     let schemas = vec![("lines".to_string(), units)];
     let mut req = lib_req(&schemas);
-    req.encodings
+    req.wire
         .insert("com.acme.lines@1".into(), stating(None, "by_name"));
     let files = generate_rust(&req).unwrap();
     let source = &files
@@ -579,27 +579,27 @@ fn a_third_party_framing_naming_its_calls_takes_method_names() {
 }
 
 #[test]
-fn an_unmapped_framing_is_an_error_not_a_fallback() {
+fn an_unmapped_envelope_is_an_error_not_a_fallback() {
     let schemas = vec![("lines".to_string(), acme_protocol("com.acme.lines@1"))];
     let error = generate_rust(&code_req(&schemas)).unwrap_err().to_string();
     assert!(
-        error.starts_with("encoding `com.acme.lines@1` has no rust mapping in the request"),
+        error.starts_with("wire entry `com.acme.lines@1` has no rust mapping in the request"),
         "{error}"
     );
 }
 
 #[test]
-fn a_third_party_framing_and_format_use_their_mapped_types() {
+fn a_third_party_envelope_and_format_use_their_mapped_types() {
     let schemas = vec![("lines".to_string(), acme_protocol("com.acme.lines@1"))];
     let mut req = GenerateRequest {
         wire_format: "com.acme.cbor@1".into(),
         ..lib_req(&schemas)
     };
-    req.encodings.insert(
+    req.wire.insert(
         "com.acme.lines@1".into(),
-        acme("acme_encodings::LinesFraming"),
+        acme("acme_encodings::LinesEnvelope"),
     );
-    req.encodings
+    req.wire
         .insert("com.acme.cbor@1".into(), acme("acme_encodings::Cbor"));
     let files = generate_rust(&req).unwrap();
     let file = |path: &str| {
@@ -614,9 +614,9 @@ fn a_third_party_framing_and_format_use_their_mapped_types() {
         lib.contains("pub type Format = acme_encodings::Cbor;"),
         "{lib}"
     );
-    assert!(lib.contains("use acme_encodings::LinesFraming;\n"), "{lib}");
-    assert!(lib.contains("let framing = LinesFraming;"), "{lib}");
-    assert!(lib.contains("Client<T, W, LinesFraming>"), "{lib}");
+    assert!(lib.contains("use acme_encodings::LinesEnvelope;\n"), "{lib}");
+    assert!(lib.contains("let envelope = LinesEnvelope;"), "{lib}");
+    assert!(lib.contains("Client<T, W, LinesEnvelope>"), "{lib}");
     // `lib` output depends on the crate the mapping names, once.
     let manifest = file("Cargo.toml");
     assert_eq!(
@@ -643,14 +643,14 @@ fn an_unmapped_handshake_is_an_error_not_a_fallback() {
     let schemas = vec![("link".to_string(), hello_protocol("com.acme.hello@1"))];
     let error = generate_rust(&code_req(&schemas)).unwrap_err().to_string();
     assert!(
-        error.starts_with("encoding `com.acme.hello@1` has no rust mapping in the request"),
+        error.starts_with("wire entry `com.acme.hello@1` has no rust mapping in the request"),
         "{error}"
     );
 }
 
 /// On an async connection a namespaced handshake runs through
 /// `AsyncConnection::accept_with` / `connect_with`, as on a blocking one:
-/// never quietly as `comline@1`.
+/// never quietly as `comline.handshake@1`.
 #[test]
 fn a_third_party_handshake_on_an_async_connection_runs_through_with() {
     let schemas = vec![("link".to_string(), hello_protocol("com.acme.hello@1"))];
@@ -658,7 +658,7 @@ fn a_third_party_handshake_on_an_async_connection_runs_through_with() {
         async_api: true,
         ..lib_req(&schemas)
     };
-    req.encodings
+    req.wire
         .insert("com.acme.hello@1".into(), acme("acme_encodings::Hello"));
     let files = generate_rust(&req).unwrap();
     let file = |end: &str| {
@@ -672,7 +672,7 @@ fn a_third_party_handshake_on_an_async_connection_runs_through_with() {
     for side in ["accept", "connect"] {
         let open = format!(
             "comline_runtime::connection::AsyncConnection::{side}_with(transport, Format::default(), \
-             comline_runtime::contract::Datagram2Framing, &mut acme_encodings::Hello, CONNECTION_IR_HASH).await?"
+             comline_runtime::contract::Call2Envelope, &mut acme_encodings::Hello, CONNECTION_IR_HASH).await?"
         );
         assert!(lib.contains(&open), "{lib}");
     }
@@ -681,7 +681,7 @@ fn a_third_party_handshake_on_an_async_connection_runs_through_with() {
         "{lib}"
     );
     assert!(
-        link.contains("`AsyncConnection::accept_with(transport, format, comline_runtime::contract::Datagram2Framing, &mut acme_encodings::Hello, CONNECTION_IR_HASH)`"),
+        link.contains("`AsyncConnection::accept_with(transport, format, comline_runtime::contract::Call2Envelope, &mut acme_encodings::Hello, CONNECTION_IR_HASH)`"),
         "{link}"
     );
 }
@@ -698,15 +698,15 @@ fn official_mappings_add_no_dependency_of_their_own() {
     assert_eq!(manifest.matches("comline-runtime").count(), 1, "{manifest}");
 }
 
-/// `@framing = "datagram"` (`datagram@1`): the lockstep `Client` / `Server`,
+/// `@envelope = "comline.call@1"` (`comline.call@1`): the lockstep `Client` / `Server`,
 /// which encode with the package's `Format` unless told otherwise.
 #[test]
 fn datagram1_keeps_the_lockstep_client_and_server() {
     let mut units = one_plain_protocol("Rpc");
     if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut units[0] {
         parameters.push(FrozenUnit::Property {
-            name: "framing".to_string(),
-            value: ConfigValue::Str("datagram".into()),
+            name: "envelope".to_string(),
+            value: ConfigValue::Str("comline.call@1".into()),
         });
     }
     let schemas = vec![("rpc".to_string(), units)];
@@ -715,8 +715,8 @@ fn datagram1_keeps_the_lockstep_client_and_server() {
         .remove(0)
         .contents;
 
-    assert!(!src.contains("JsonRpcFraming"));
-    assert!(!src.contains("Framing,")); // trait not imported
+    assert!(!src.contains("JsonRpcEnvelope"));
+    assert!(!src.contains("Envelope,")); // trait not imported
     assert!(
         src.contains("pub type Format = comline_runtime::format::Packed;"),
         "{src}"
@@ -1377,8 +1377,8 @@ fn a_function_with_several_throws_gets_a_variant_for_each() {
     assert!(src.contains("reply.err(1u16, &body);"), "{src}");
     assert!(src.contains("reply.err(0u16, &body);"), "{src}");
     // And both come back typed on the client.
-    assert!(src.contains("Envelope::Err { id: 0u16, body } =>"), "{src}");
-    assert!(src.contains("Envelope::Err { id: 1u16, body } =>"), "{src}");
+    assert!(src.contains("Outcome::Err { id: 0u16, body } =>"), "{src}");
+    assert!(src.contains("Outcome::Err { id: 1u16, body } =>"), "{src}");
     // One Display arm per variant.
     assert!(
         src.contains("VaultOpenError::Denied(e) => e.fmt(f),"),
@@ -1802,7 +1802,7 @@ fn a_validator_missing_from_the_request_is_an_error_naming_the_field() {
 fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
     use comline_core::schema::ir::frozen::unit::Guarantee;
     // @handshake = "none" @unverified = "..." protocol Gate { function ping() -> u32; }
-    let proto = |framing: Option<&str>| {
+    let proto = |envelope: Option<&str>| {
         let mut parameters = vec![
             FrozenUnit::Property {
                 name: "handshake".into(),
@@ -1814,13 +1814,13 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
             },
             FrozenUnit::Unverified(vec![
                 Guarantee::SchemaAgreement,
-                Guarantee::EncodingAgreement,
+                Guarantee::WireAgreement,
             ]),
         ];
-        if let Some(framing) = framing {
+        if let Some(envelope) = envelope {
             parameters.push(FrozenUnit::Property {
-                name: "framing".into(),
-                value: ConfigValue::Str(framing.into()),
+                name: "envelope".into(),
+                value: ConfigValue::Str(envelope.into()),
             });
         }
         FrozenUnit::Protocol(unit_items::Protocol {
@@ -1839,8 +1839,8 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
             span: (0, 0),
         })
     };
-    let generate = |framing| {
-        let schemas = vec![("gate".to_string(), lockstep(vec![proto(framing)]))];
+    let generate = |envelope| {
+        let schemas = vec![("gate".to_string(), lockstep(vec![proto(envelope)]))];
         generate_rust(&code_req(&schemas))
             .unwrap()
             .remove(0)
@@ -1852,24 +1852,24 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
         "Server::new(self, format).serve_with(transport, &mut NoHandshake, IR_HASH)"
     ));
     assert!(src.contains(
-        "Ok(Self(Client::connect_with(transport, format, DatagramFraming, &mut NoHandshake, IR_HASH)?))"
+        "Ok(Self(Client::connect_with(transport, format, Call1Envelope, &mut NoHandshake, IR_HASH)?))"
     ), "{src}");
     assert!(
-        src.lines().any(|l| l.starts_with("use comline_runtime::contract::") && l.contains("DatagramFraming")),
+        src.lines().any(|l| l.starts_with("use comline_runtime::contract::") && l.contains("Call1Envelope")),
         "{src}"
     );
     assert!(src.contains("use comline_runtime::handshake::NoHandshake;\n"), "{src}");
-    let doc = "/// **Unverified:** gives up schema agreement and encoding agreement.\n\
+    let doc = "/// **Unverified:** gives up schema agreement and wire agreement.\n\
                /// Reason given: the 2009 gateway\n";
     assert!(src.contains(&format!("{doc}pub struct GateDispatcher<S>(pub S);")));
     assert!(src.contains(&format!("{doc}pub struct GateClient<T, W>")));
 
     let rpc = generate(Some("jsonrpc"));
     assert!(rpc.contains(
-        "Server::with_framing(self, format, framing).serve_with(transport, &mut NoHandshake, IR_HASH)"
+        "Server::with_envelope(self, format, envelope).serve_with(transport, &mut NoHandshake, IR_HASH)"
     ));
     assert!(rpc.contains(
-        "Ok(Self(Client::connect_with(transport, format, framing, &mut NoHandshake, IR_HASH)?))"
+        "Ok(Self(Client::connect_with(transport, format, envelope, &mut NoHandshake, IR_HASH)?))"
     ));
 }
 
@@ -1912,8 +1912,8 @@ fn unverified_docs_render_the_frozen_reasons_not_a_handshake() {
     assert!(src.contains(&format!("{doc}pub struct GateClient<T, W>")), "{src}");
     assert!(!src.contains("(handshake"), "{src}");
 
-    let src = unverified_gate(ConfigValue::Str("lines has no vectors".into()), vec![Guarantee::EncodingConformance]);
-    assert!(src.contains("/// **Unverified:** gives up encoding conformance.\n/// Reason given: lines has no vectors\n"), "{src}");
+    let src = unverified_gate(ConfigValue::Str("lines has no vectors".into()), vec![Guarantee::WireConformance]);
+    assert!(src.contains("/// **Unverified:** gives up wire conformance.\n/// Reason given: lines has no vectors\n"), "{src}");
     assert!(!src.contains("(handshake"), "{src}");
 
     // Nothing recorded beside a bounded size: what the build shows for it.
@@ -2018,8 +2018,8 @@ fn async_makes_a_connection_protocol_async() {
     let mut units = one_plain_protocol("Rpc");
     if let FrozenUnit::Protocol(unit_items::Protocol { parameters, .. }) = &mut units[0] {
         parameters.push(FrozenUnit::Property {
-            name: "framing".into(),
-            value: ConfigValue::Str("datagram".into()),
+            name: "envelope".into(),
+            value: ConfigValue::Str("comline.call@1".into()),
         });
     }
     let schemas = vec![("rpc".to_string(), units)];
@@ -2072,7 +2072,7 @@ fn jsonrpc_on_a_connection_gets_the_connection_api() {
         value: ConfigValue::Name("Client".into()),
     });
     parameters.push(FrozenUnit::Property {
-        name: "framing".into(),
+        name: "envelope".into(),
         value: ConfigValue::Dict(vec![
             ("name".into(), ConfigValue::Str("jsonrpc".into())),
             ("method_names".into(), ConfigValue::Name("qualified".into())),
@@ -2092,7 +2092,7 @@ fn jsonrpc_on_a_connection_gets_the_connection_api() {
     );
     assert!(rpc.contains(
         // The client provides it, so it's the dialling side that opens.
-        "`Connection::connect_with(transport, format, comline_runtime::framing::JsonRpcFraming, &mut ComlineHandshake, CONNECTION_IR_HASH)`, \
+        "`Connection::connect_with(transport, format, comline_runtime::envelope::JsonRpcEnvelope, &mut Handshake1, CONNECTION_IR_HASH)`, \
          or let the package's `serve` / `connect` do it"
     ), "{rpc}");
     assert!(rpc.contains("\"rpc.Rpc/"), "qualified method names: {rpc}");

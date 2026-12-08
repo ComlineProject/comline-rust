@@ -13,7 +13,7 @@
 //! - the docs at the top, telling a user what to implement, serve, dial and
 //!   call;
 //! - the types the connection runs on: the package's `Format`, its
-//!   `Framing` when it isn't the runtime's default, its `Handshake` when it
+//!   `Envelope` when it isn't the runtime's default, its `Handshake` when it
 //!   negotiates each protocol separately, and `CONNECTION_IR_HASH`;
 //! - `Services` and `ClientServices` ([`services`]);
 //! - `accept`, `serve` and `connect` ([`connect`]);
@@ -49,7 +49,7 @@ use genco::prelude::*;
 /// What the package's connection is, decided once from the request: the
 /// facts the rest of the generation needs, before anything is rendered.
 pub struct Package {
-    /// The connection's framing and handshake, and what each side provides.
+    /// The connection's envelope and handshake, and what each side provides.
     pub connection: connections::PackageConnection,
 
     /// What this crate emits of each side (an external `std` provides nothing).
@@ -68,7 +68,7 @@ pub struct Package {
 /// `None` when nothing this crate emits is on a connection, or when its
 /// protocols don't share one (`comline generation` says why).
 pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Option<Package> {
-    let connection = connections::package_connection_among(&req.schemas, req.packages(), &req.encodings).ok()??;
+    let connection = connections::package_connection_among(&req.schemas, req.packages(), &req.wire).ok()??;
 
     // Only what this crate emits: an external `std` provides nothing here.
     let emitted_of = |side: &[connections::Provided]| -> Vec<connections::Provided> {
@@ -97,7 +97,7 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
         );
     }
     if shape.typed {
-        reserved.push("Framing".into());
+        reserved.push("Envelope".into());
     }
     reserved.push("Absent".into());
     reserved.extend(slots.iter().cloned());
@@ -122,7 +122,7 @@ pub fn render(ctx: &Context, package: &Package) -> Result<RenderedPackage> {
 
     let mut needs = Needs { runtime: true, async_driver: shape.asynchronous, ..Needs::default() };
     needs.encodings.insert(req.wire_format.clone());
-    needs.encodings.insert(shape.framing.name.to_string());
+    needs.encodings.insert(shape.envelope.name.to_string());
     if let Some(handshake) = &shape.handshake {
         needs.encodings.insert(handshake.name.to_string());
     }
@@ -155,52 +155,52 @@ pub fn render(ctx: &Context, package: &Package) -> Result<RenderedPackage> {
 struct Shape<'r> {
     asynchronous: bool,
     
-    /// The framing is passed explicitly: anything but core's default.
+    /// The envelope is passed explicitly: anything but core's default.
     typed: bool,
     
     /// `@handshake = "none"`.
     unverified: bool,
     
-    /// The handshake compares schemas per protocol (`comline@2`): each end
+    /// The handshake compares schemas per protocol (`comline.handshake@2`): each end
     /// lists the protocols it provides and calls, and the module builds the
     /// handshake from them and checks calls against what it agreed
     /// ([`negotiation`]).
     negotiates: bool,
 
-    framing: Encoding<'r>,
+    envelope: Encoding<'r>,
     
     /// `None` for `none`.
     handshake: Option<Encoding<'r>>,
     
-    /// The format the connection encodes with when its framing writes a
+    /// The format the connection encodes with when its envelope writes a
     /// grammar of its own; `None` for the package's `Format`.
     format: Option<Encoding<'r>>,
 }
 
 impl<'r> Shape<'r> {
     fn of(req: &'r GenerateRequest, connection: &connections::PackageConnection) -> Self {
-        let framing = Encoding::of(&req.encodings, &connection.framing);
+        let envelope = Encoding::of(&req.wire, &connection.envelope);
         let unverified = connection.handshake == HANDSHAKE_NONE;
-        let wire = Encoding::of(&req.encodings, &req.wire_format);
-        // A framing that writes a grammar carries it whatever the package's
+        let wire = Encoding::of(&req.wire, &req.wire_format);
+        // An envelope that writes a grammar carries it whatever the package's
         // format is: `checks` has made sure a format writes it.
-        let format = framing
+        let format = envelope
             .grammar()
-            .and_then(|_| encodings::format_for(&req.encodings, wire, framing).ok());
+            .and_then(|_| encodings::format_for(&req.wire, wire, envelope).ok());
 
         Self {
             asynchronous: req.async_api,
-            typed: !framing.is_runtime_default_framing(true),
+            typed: !envelope.is_runtime_default_envelope(true),
             unverified,
-            negotiates: !unverified && Encoding::of(&req.encodings, &connection.handshake).compares_per_protocol(),
-            framing,
-            handshake: (!unverified).then(|| Encoding::of(&req.encodings, &connection.handshake)),
+            negotiates: !unverified && Encoding::of(&req.wire, &connection.handshake).compares_per_protocol(),
+            envelope,
+            handshake: (!unverified).then(|| Encoding::of(&req.wire, &connection.handshake)),
             format,
         }
     }
 
     /// What the connection encodes with: the package's `Format`, or the
-    /// format its framing's grammar takes, by path.
+    /// format its envelope's grammar takes, by path.
     fn format_path(&self) -> &'r str {
         self.format.as_ref().map_or("Format", |f| f.path())
     }
@@ -254,7 +254,7 @@ fn per_protocol(name: &str) -> rust::Import {
 
 
 /// `Format`, `CONNECTION_IR_HASH`, and the `Connection<T>` every signature
-/// below names (and its `Framing`, on a framing that isn't the default).
+/// below names (and its `Envelope`, on an envelope that isn't the default).
 fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
     let req = ctx.req;
     let format = shape.format_path();
@@ -268,15 +268,15 @@ fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
             quote! {
                 $(schema::render_docs(Some(&format!(
                     "The package's connection over the transport `T`: what [`accept`] and [`connect`]\n\
-                     return, written `Connection<Tcp>`: {encodes} over [`Framing`]."
+                     return, written `Connection<Tcp>`: {encodes} over [`Envelope`]."
                 ))))
-                pub type Connection<T> = $(shape.conn())<T, $format, Framing>;
+                pub type Connection<T> = $(shape.conn())<T, $format, Envelope>;
             }
         },
         false => quote! {
             $(schema::render_docs(Some(
                 "The package's connection over the transport `T`: what [`accept`] and [`connect`]\n\
-                 return, written `Connection<Tcp>`: [`Format`] over the default framing."
+                 return, written `Connection<Tcp>`: [`Format`] over the default envelope."
             )))
             pub type Connection<T> = $(shape.conn())<T, $format>;
         },
@@ -294,9 +294,9 @@ fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
         $(if shape.typed {
             $['\n']
             $(schema::render_docs(Some(&format!(
-                "The framing the package's connection runs on (`{}`).", shape.framing.name
+                "The envelope the package's connection runs on (`{}`).", shape.envelope.name
             ))))
-            pub type Framing = $(shape.framing.path());
+            pub type Envelope = $(shape.envelope.path());
         })
         $(if let Some(handshake) = shape.handshake.as_ref().filter(|_| shape.negotiates) {
             $['\n']
@@ -319,8 +319,8 @@ fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens 
 
     let mut docs: Vec<String> = vec![
         format!(
-            "The package's protocols share one connection: `{}` framing, the `{}` handshake. To use it:",
-            connection.framing, connection.handshake
+            "The package's protocols share one connection: `{}` envelope, the `{}` handshake. To use it:",
+            connection.envelope, connection.handshake
         ),
         String::new(),
     ];
@@ -467,7 +467,7 @@ pub fn render_no_connection_docs(ctx: &Context) -> rust::Tokens {
     let req = ctx.req;
     let mut docs: Vec<String> = Vec::new();
 
-    if let Err(disagreement) = connections::package_connection_among(&req.schemas, req.packages(), &req.encodings) {
+    if let Err(disagreement) = connections::package_connection_among(&req.schemas, req.packages(), &req.wire) {
         docs.push(format!(
             "The package's protocols don't share one connection, so it has no `serve` or `connect` of its own: {}.",
             disagreement.reason
@@ -515,7 +515,7 @@ fn lockstep_lines(ctx: &Context) -> Vec<String> {
         }
         for unit in units {
             let FrozenUnit::Protocol(unit_items::Protocol { name, parameters, functions, .. }) = unit else { continue };
-            if connections::on_connection_among(&req.schemas, req.packages(), &req.encodings, parameters) {
+            if connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters) {
                 continue;
             }
 

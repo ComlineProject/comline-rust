@@ -13,7 +13,7 @@ conformance.rs: reply.err(0u16
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(0, "lookup"
-conformance.rs: Envelope::Err { id: 0u16
+conformance.rs: Outcome::Err { id: 0u16
 conformance.rs: Call::new(1, "count"
 conformance.rs: Call::new(2, "notify"
 CONNECTION_IR_HASH = 0x8ee00745c73a32b2
@@ -24,7 +24,7 @@ src/conformance.rs: reply.err(0u16
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "lookup"
-src/conformance.rs: Envelope::Err { id: 0u16
+src/conformance.rs: Outcome::Err { id: 0u16
 src/conformance.rs: Call::new(1, "count"
 src/conformance.rs: Call::new(2, "notify"
 CONNECTION_IR_HASH = 0x8ee00745c73a32b2
@@ -36,8 +36,8 @@ conformance.rs: reply.err(1u16
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(0, "send"
-conformance.rs: Envelope::Err { id: 2u16
-conformance.rs: Envelope::Err { id: 1u16
+conformance.rs: Outcome::Err { id: 2u16
+conformance.rs: Outcome::Err { id: 1u16
 conformance.rs: const QUIET_CALLS: &[&str] = &["ping", "hush"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 1;
 conformance.rs: const PROTOCOL: ProtocolNumber = 1;
@@ -52,8 +52,8 @@ src/conformance.rs: reply.err(1u16
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "send"
-src/conformance.rs: Envelope::Err { id: 2u16
-src/conformance.rs: Envelope::Err { id: 1u16
+src/conformance.rs: Outcome::Err { id: 2u16
+src/conformance.rs: Outcome::Err { id: 1u16
 src/conformance.rs: const QUIET_CALLS: &[&str] = &["ping", "hush"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 1;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 1;
@@ -75,39 +75,39 @@ CONNECTION_IR_HASH = 0x6fc29e1014b9b9c8
 == external_std (code)
 == external_std (lib)
 == validators (code)
-conformance.rs: IR_HASH = 0xeab4408b940579fb
+conformance.rs: IR_HASH = 0x8ff90f3074de9340
 conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(0, "rename"
-CONNECTION_IR_HASH = 0xf9d255a977b3b030
+CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
 == validators (lib)
-src/conformance.rs: IR_HASH = 0xeab4408b940579fb
+src/conformance.rs: IR_HASH = 0x8ff90f3074de9340
 src/conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "rename"
-CONNECTION_IR_HASH = 0xf9d255a977b3b030
+CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
 == validators_on_decode (code)
-conformance.rs: IR_HASH = 0xeab4408b940579fb
+conformance.rs: IR_HASH = 0x8ff90f3074de9340
 conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(0, "rename"
-CONNECTION_IR_HASH = 0xf9d255a977b3b030
+CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
 == validators_on_decode (lib)
-src/conformance.rs: IR_HASH = 0xeab4408b940579fb
+src/conformance.rs: IR_HASH = 0x8ff90f3074de9340
 src/conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "rename"
-CONNECTION_IR_HASH = 0xf9d255a977b3b030
-== framing_jsonrpc (code)
-conformance.rs: IR_HASH = 0x1a95418a1177cd91
+CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
+== envelope_jsonrpc (code)
+conformance.rs: IR_HASH = 0x0b25eb0ad3e9f1c0
 conformance.rs: const RPC_CALLS: &[&str] = &["ping"];
 conformance.rs: Call::new(0, "ping"
-== framing_jsonrpc (lib)
-src/conformance.rs: IR_HASH = 0x1a95418a1177cd91
+== envelope_jsonrpc (lib)
+src/conformance.rs: IR_HASH = 0x0b25eb0ad3e9f1c0
 src/conformance.rs: const RPC_CALLS: &[&str] = &["ping"];
 src/conformance.rs: Call::new(0, "ping"
 == handshake_none (code)
@@ -124,7 +124,7 @@ src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "ping"
 CONNECTION_IR_HASH = 0xb7e7d5c80c4d8287
-== framing_datagram3 (code)
+== envelope_call3 (code)
 conformance.rs: IR_HASH = 0xbb9f4216f7365478
 conformance.rs: const COUNTER_CALLS: &[&str] = &["add", "reset"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -132,7 +132,7 @@ conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(1, "add"
 conformance.rs: Call::new(0, "reset"
 CONNECTION_IR_HASH = 0xbb9f4216f7365478
-== framing_datagram3 (lib)
+== envelope_call3 (lib)
 src/conformance.rs: IR_HASH = 0xbb9f4216f7365478
 src/conformance.rs: const COUNTER_CALLS: &[&str] = &["add", "reset"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -140,7 +140,7 @@ src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(1, "add"
 src/conformance.rs: Call::new(0, "reset"
 CONNECTION_IR_HASH = 0xbb9f4216f7365478
-== handshake_comline2 (code)
+== handshake_2 (code)
 conformance.rs: IR_HASH = 0x9328a48fb76a93df
 conformance.rs: const CHAT_CALLS: &[&str] = &["send", "leave"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -153,7 +153,7 @@ connection.rs: HELLO = 0x43, 0x4f, 0x02, 0x01, 0x00, 0x01, 0x23, 0x45, 0x67, 0x8
 connection.rs: const PROTOCOLS: &[(u16, &str)] = &[(0, "conformance::Chat")];
 connection.rs: check_call(protocol, function
 CONNECTION_IR_HASH = 0x9328a48fb76a93df
-== handshake_comline2 (lib)
+== handshake_2 (lib)
 src/conformance.rs: IR_HASH = 0x9328a48fb76a93df
 src/conformance.rs: const CHAT_CALLS: &[&str] = &["send", "leave"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -171,14 +171,14 @@ conformance.rs: IR_HASH = 0x7ea94b595fcf4393
 conformance.rs: const MAIL_CALLS: &[&str] = &["send_message", "fetch_inbox"];
 conformance.rs: reply.err(0u16
 conformance.rs: Call::new(0, "send_message"
-conformance.rs: Envelope::Err { id: 0u16
+conformance.rs: Outcome::Err { id: 0u16
 conformance.rs: Call::new(1, "fetch_inbox"
 == lockstep (lib)
 src/conformance.rs: IR_HASH = 0x7ea94b595fcf4393
 src/conformance.rs: const MAIL_CALLS: &[&str] = &["send_message", "fetch_inbox"];
 src/conformance.rs: reply.err(0u16
 src/conformance.rs: Call::new(0, "send_message"
-src/conformance.rs: Envelope::Err { id: 0u16
+src/conformance.rs: Outcome::Err { id: 0u16
 src/conformance.rs: Call::new(1, "fetch_inbox"
 == connections (code)
 conformance.rs: IR_HASH = 0xb97e34b203ec1425
@@ -229,7 +229,7 @@ src/conformance.rs: Call::new(0, "shown"
 src/conformance.rs: Call::new(1, "ping"
 CONNECTION_IR_HASH = 0xb97e34b203ec1425
 == connections_jsonrpc (code)
-conformance.rs: IR_HASH = 0x30c29bde2ae397d9
+conformance.rs: IR_HASH = 0xc9c7e635c9c20d1b
 conformance.rs: const CHAT_CALLS: &[&str] = &["send"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -239,9 +239,9 @@ conformance.rs: const PROTOCOL: ProtocolNumber = 1;
 conformance.rs: const PROTOCOL: ProtocolNumber = 1;
 conformance.rs: Call::new(0, "conformance.Events/shown"
 conformance.rs: Call::new(1, "conformance.Events/ping"
-CONNECTION_IR_HASH = 0x30c29bde2ae397d9
+CONNECTION_IR_HASH = 0xc9c7e635c9c20d1b
 == connections_jsonrpc (lib)
-src/conformance.rs: IR_HASH = 0x30c29bde2ae397d9
+src/conformance.rs: IR_HASH = 0xc9c7e635c9c20d1b
 src/conformance.rs: const CHAT_CALLS: &[&str] = &["send"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -251,7 +251,7 @@ src/conformance.rs: const PROTOCOL: ProtocolNumber = 1;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 1;
 src/conformance.rs: Call::new(0, "conformance.Events/shown"
 src/conformance.rs: Call::new(1, "conformance.Events/ping"
-CONNECTION_IR_HASH = 0x30c29bde2ae397d9
+CONNECTION_IR_HASH = 0xc9c7e635c9c20d1b
 == connections_default (code)
 conformance.rs: IR_HASH = 0x1ad273c98d4e98fb
 conformance.rs: const CHAT_CALLS: &[&str] = &["send"];
@@ -295,7 +295,7 @@ conformance.rs: reply.err(0u16
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(0, "lookup"
-conformance.rs: Envelope::Err { id: 0u16
+conformance.rs: Outcome::Err { id: 0u16
 conformance.rs: Call::new(1, "count"
 conformance.rs: Call::new(2, "notify"
 CONNECTION_IR_HASH = 0x8ee00745c73a32b2
@@ -306,7 +306,7 @@ src/conformance.rs: reply.err(0u16
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "lookup"
-src/conformance.rs: Envelope::Err { id: 0u16
+src/conformance.rs: Outcome::Err { id: 0u16
 src/conformance.rs: Call::new(1, "count"
 src/conformance.rs: Call::new(2, "notify"
 CONNECTION_IR_HASH = 0x8ee00745c73a32b2
@@ -317,7 +317,7 @@ conformance.rs: reply.err(0u16
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(0, "lookup"
-conformance.rs: Envelope::Err { id: 0u16
+conformance.rs: Outcome::Err { id: 0u16
 conformance.rs: Call::new(1, "count"
 conformance.rs: Call::new(2, "notify"
 CONNECTION_IR_HASH = 0x8ee00745c73a32b2
@@ -328,7 +328,7 @@ src/conformance.rs: reply.err(0u16
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "lookup"
-src/conformance.rs: Envelope::Err { id: 0u16
+src/conformance.rs: Outcome::Err { id: 0u16
 src/conformance.rs: Call::new(1, "count"
 src/conformance.rs: Call::new(2, "notify"
 CONNECTION_IR_HASH = 0x8ee00745c73a32b2
@@ -435,13 +435,15 @@ connection.rs: HELLO = 0x43, 0x4f, 0x02, 0x01, 0x00, 0x01, 0x23, 0x45, 0x67, 0x8
 connection.rs: const PROTOCOLS: &[(u16, &str)] = &[(0, "conformance::Chat"), (1, "conformance::Events"), (2, "conformance::admin::Admin"), (3, "conformance::admin::Alerts")];
 connection.rs: check_call(protocol, function
 CONNECTION_IR_HASH = 0x25ae4da556bd5773
+== dependency_imports (code)
+== dependency_imports (lib)
 == protocol async (code)
 conformance.rs: IR_HASH = 0x8ee00745c73a32b2
 conformance.rs: const SERVICE_CALLS: &[&str] = &["lookup", "count", "notify"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(0, "lookup"
-conformance.rs: Envelope::Err { id: 0u16
+conformance.rs: Outcome::Err { id: 0u16
 conformance.rs: Call::new(1, "count"
 conformance.rs: Call::new(2, "notify"
 CONNECTION_IR_HASH = 0x8ee00745c73a32b2
@@ -451,11 +453,11 @@ src/conformance.rs: const SERVICE_CALLS: &[&str] = &["lookup", "count", "notify"
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "lookup"
-src/conformance.rs: Envelope::Err { id: 0u16
+src/conformance.rs: Outcome::Err { id: 0u16
 src/conformance.rs: Call::new(1, "count"
 src/conformance.rs: Call::new(2, "notify"
 CONNECTION_IR_HASH = 0x8ee00745c73a32b2
-== framing_datagram3 async (code)
+== envelope_call3 async (code)
 conformance.rs: IR_HASH = 0xbb9f4216f7365478
 conformance.rs: const COUNTER_CALLS: &[&str] = &["add", "reset"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -463,7 +465,7 @@ conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 conformance.rs: Call::new(1, "add"
 conformance.rs: Call::new(0, "reset"
 CONNECTION_IR_HASH = 0xbb9f4216f7365478
-== framing_datagram3 async (lib)
+== envelope_call3 async (lib)
 src/conformance.rs: IR_HASH = 0xbb9f4216f7365478
 src/conformance.rs: const COUNTER_CALLS: &[&str] = &["add", "reset"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -471,7 +473,7 @@ src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(1, "add"
 src/conformance.rs: Call::new(0, "reset"
 CONNECTION_IR_HASH = 0xbb9f4216f7365478
-== handshake_comline2 async (code)
+== handshake_2 async (code)
 conformance.rs: IR_HASH = 0x9328a48fb76a93df
 conformance.rs: const CHAT_CALLS: &[&str] = &["send", "leave"];
 conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -484,7 +486,7 @@ connection.rs: HELLO = 0x43, 0x4f, 0x02, 0x01, 0x00, 0x01, 0x23, 0x45, 0x67, 0x8
 connection.rs: const PROTOCOLS: &[(u16, &str)] = &[(0, "conformance::Chat")];
 connection.rs: check_call(protocol, function
 CONNECTION_IR_HASH = 0x9328a48fb76a93df
-== handshake_comline2 async (lib)
+== handshake_2 async (lib)
 src/conformance.rs: IR_HASH = 0x9328a48fb76a93df
 src/conformance.rs: const CHAT_CALLS: &[&str] = &["send", "leave"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -502,7 +504,7 @@ conformance.rs: IR_HASH = 0xe85cbed728fc0638
 conformance.rs: const SERVICE_CALLS: &[&str] = &["lookup", "count", "notify"];
 conformance.rs: reply.err(0u16
 conformance.rs: Call::new(0, "lookup"
-conformance.rs: Envelope::Err { id: 0u16
+conformance.rs: Outcome::Err { id: 0u16
 conformance.rs: Call::new(1, "count"
 conformance.rs: Call::new(2, "notify"
 == lockstep (lib)
@@ -510,6 +512,6 @@ src/conformance.rs: IR_HASH = 0xe85cbed728fc0638
 src/conformance.rs: const SERVICE_CALLS: &[&str] = &["lookup", "count", "notify"];
 src/conformance.rs: reply.err(0u16
 src/conformance.rs: Call::new(0, "lookup"
-src/conformance.rs: Envelope::Err { id: 0u16
+src/conformance.rs: Outcome::Err { id: 0u16
 src/conformance.rs: Call::new(1, "count"
 src/conformance.rs: Call::new(2, "notify"

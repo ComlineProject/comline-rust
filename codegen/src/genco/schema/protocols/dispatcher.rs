@@ -49,13 +49,13 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
         ],
         (false, None) => vec![
             "Serve this protocol over `transport`, running the connection".to_string(),
-            "handshake (`IR_HASH` + `format`'s and the framing's names) against".to_string(),
+            "handshake (`IR_HASH` + `format`'s and the envelope's names) against".to_string(),
             "the peer first.".to_string(),
         ],
     };
 
-    let server = match protocol.explicit_framing() {
-        true => quote!($(fcx.mark("Server"))::with_framing(self, format, framing)),
+    let server = match protocol.explicit_envelope() {
+        true => quote!($(fcx.mark("Server"))::with_envelope(self, format, envelope)),
         false => quote!($(fcx.mark("Server"))::new(self, format)),
     };
     let handshake = match (protocol.no_handshake, &protocol.custom_handshake) {
@@ -98,8 +98,8 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
             $(super::render_docs(Some("[`serve`](Self::serve), encoding with `format` instead.")))
             pub fn serve_with_format<T: $(&transport), W: $(&wire_format)>(self, transport: &mut T, format: W)
             -> $(&result)<(), $(&runtime_error)> {
-                $(if protocol.explicit_framing() {
-                    let framing = $(fcx.encoding_type(&protocol.framing));
+                $(if protocol.explicit_envelope() {
+                    let envelope = $(fcx.encoding_type(&protocol.envelope));
                 })
                 $serve
             }
@@ -167,7 +167,7 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
             $(render_protocol_number(fcx, protocol))
 
             $(render_provide_docs(protocol))
-            pub fn provide_on<T: $(fcx.mark("Transport")), W: $(&wire_format), F: $(fcx.mark("ConnectionFraming"))>(
+            pub fn provide_on<T: $(fcx.mark("Transport")), W: $(&wire_format), F: $(fcx.mark("ConnectionEnvelope"))>(
                 self,
                 conn: &mut $(fcx.mark("Connection"))<T, W, F>,
             ) -> $(&result)<(), $(&runtime_error)>
@@ -221,7 +221,7 @@ pub fn render_async_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::
             where
                 T: $(fcx.mark("AsyncTransport")),
                 W: $(fcx.mark("WireFormat")) + Send + Sync + 'static,
-                F: $(fcx.mark("ConnectionFraming")) + Send + Sync + 'static,
+                F: $(fcx.mark("ConnectionEnvelope")) + Send + Sync + 'static,
             {
                 conn.provide(Self::PROTOCOL, self)
             }

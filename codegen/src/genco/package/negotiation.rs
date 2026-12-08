@@ -1,13 +1,13 @@
 //! What the package module adds when its connection's handshake compares
 //! schemas per protocol (`schema_comparison = per_protocol` in the
-//! handshake's profile, as for `comline@2`).
+//! handshake's profile, as for `comline.handshake@2`).
 //!
 //! With such a handshake, each end tells the peer about its package and lists
 //! the protocols it provides and calls. The connection then carries only the
 //! protocols both ends accept. This module generates:
 //!
 //! - `PACKAGE`, what this end says about its package: its id and version,
-//!   and the connection's encodings.
+//!   and the connection's wire entries.
 //! - One `P_<PROTOCOL>` constant per protocol, describing that protocol.
 //! - `handshake()`, which builds the handshake from those and the protocols
 //!   this end provides and calls. It names no particular handshake: the type
@@ -47,14 +47,14 @@ pub fn render_items(req: &GenerateRequest, package: &Package, shape: &Shape) -> 
         quote!($(per_protocol("Release"))::new($(major.to_string()), $(minor.to_string()), $(patch.to_string())))
     };
 
-    let encodings = parts.encodings.iter().map(|encoding| {
-        let kind = match encoding.kind {
+    let wire_entries = parts.wire_entries.iter().map(|entry| {
+        let kind = match entry.kind {
             0 => "Format",
-            1 => "Framing",
+            1 => "Envelope",
             _ => "Handshake",
         };
         quote! {
-            $(per_protocol("Encoding")) { kind: $(per_protocol("EncodingKind"))::$kind, param_hash: $(hash(&encoding.hash)) },
+            $(per_protocol("WireEntry")) { kind: $(per_protocol("WireKind"))::$kind, param_hash: $(hash(&entry.hash)) },
         }
     });
 
@@ -104,7 +104,7 @@ pub fn render_items(req: &GenerateRequest, package: &Package, shape: &Shape) -> 
     Ok(quote! {
         $(render_docs(Some(&format!(
             "What this end tells the peer about the package, whichever protocols it lists: version {}\n\
-             of package `{}`, as its build history records it, and the connection's encodings.\n\
+             of package `{}`, as its build history records it, and the connection's wire entries.\n\
              [`handshake`] adds the protocols this end provides and calls, one `P_` entry each.",
             facts.version, facts.id.as_deref().unwrap_or_default()
         ))))
@@ -113,8 +113,8 @@ pub fn render_items(req: &GenerateRequest, package: &Package, shape: &Shape) -> 
             package_id: $(hash(&parts.package)),
             version: $(release(parts.version)),
             pre: $(quoted(&parts.pre)),
-            encodings: &[
-                $(for encoding in encodings => $encoding$['\r'])
+            wire: &[
+                $(for entry in wire_entries => $entry$['\r'])
             ],
         };
 

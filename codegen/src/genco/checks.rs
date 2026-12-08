@@ -3,7 +3,7 @@ use crate::genco::derived::derived_names;
 use crate::genco::imports;
 
 //
-use comline_codegen::{collisions, connections, encodings, facts, features, stdlib, GenerateRequest};
+use comline_codegen::{collisions, connections, facts, features, stdlib, wire, GenerateRequest};
 
 //
 use eyre::Result;
@@ -16,10 +16,10 @@ pub fn run(req: &GenerateRequest) -> Result<()> {
     // What this generator can't render at all (`crate::SUPPORT`).
     features::refuse_unsupported("rust", req, crate::SUPPORT)?;
 
-    // Every encoding the package uses (its format, each protocol's framing
+    // Every encoding the package uses (its format, each protocol's envelope
     // and handshake) has to be mapped to a type: an unmapped one is refused
     // here, never rendered as something else.
-    encodings::check(req)?;
+    wire::check(req)?;
 
     // A protocol addressed by wire numbers, or running a handshake that
     // compares schemas per protocol, has the facts it needs; nothing is ever

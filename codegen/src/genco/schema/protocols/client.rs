@@ -44,8 +44,8 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
     let client = fcx.mark("Client");
     let ok = fcx.mark("Ok");
 
-    let client_ty = match protocol.explicit_framing() {
-        true => quote!($(&client)<T, W, $(fcx.encoding_type(&protocol.framing))>),
+    let client_ty = match protocol.explicit_envelope() {
+        true => quote!($(&client)<T, W, $(fcx.encoding_type(&protocol.envelope))>),
         false => quote!($(&client)<T, W>),
     };
     let bind_docs = match protocol.no_handshake {
@@ -58,16 +58,16 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
         (false, Some(handshake)) => Some(fcx.encoding_type(handshake)),
         (false, None) => None,
     };
-    let framing = protocol.explicit_framing().then(|| quote!(let framing = $(fcx.encoding_type(&protocol.framing));));
-    let connect = match (handshake, protocol.explicit_framing()) {
+    let envelope = protocol.explicit_envelope().then(|| quote!(let envelope = $(fcx.encoding_type(&protocol.envelope));));
+    let connect = match (handshake, protocol.explicit_envelope()) {
         (Some(handshake), explicit) => {
-            let framing = match explicit {
-                true => quote!(framing),
-                false => fcx.encoding_type(&protocol.framing),
+            let envelope = match explicit {
+                true => quote!(envelope),
+                false => fcx.encoding_type(&protocol.envelope),
             };
-            quote!($(&ok)(Self($(&client)::connect_with(transport, format, $framing, &mut $handshake, IR_HASH)?)))
+            quote!($(&ok)(Self($(&client)::connect_with(transport, format, $envelope, &mut $handshake, IR_HASH)?)))
         },
-        (None, true) => quote!($(&ok)(Self($(&client)::connect_with_framing(transport, format, framing, IR_HASH)?))),
+        (None, true) => quote!($(&ok)(Self($(&client)::connect_with_envelope(transport, format, envelope, IR_HASH)?))),
         (None, false) => quote!($(&ok)(Self($(&client)::connect(transport, format, IR_HASH)?))),
     };
 
@@ -86,7 +86,7 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
             $(render_docs(Some(bind_docs)))
             $(render_docs(Some("[`connect`](Self::connect), encoding with `format`.")))
             pub fn connect_with_format(transport: T, format: W) -> $(&result)<Self, $(&runtime_error)> {
-                $framing
+                $envelope
                 $connect
             }
             $methods
@@ -177,15 +177,15 @@ fn render_method(fcx: &FileContext, f: &Function, reach: Reach, check: Option<ru
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");
     let call_error = fcx.mark("CallError");
-    let envelope = fcx.mark("Envelope");
+    let outcome = fcx.mark("Outcome");
     let err = fcx.mark("Err");
 
     let params = match &f.params_ty {
         Some(ty) => quote!(&$ty { $(for arg in &f.args join (, ) => $(&arg.ident)) }),
         None => quote!(&()),
     };
-    // Both addresses: the framing picks (position for datagram, name for a
-    // framing that names calls, wire number for one that numbers them). A
+    // Both addresses: the envelope picks (position for datagram, name for a
+    // envelope that names calls, wire number for one that numbers them). A
     // connection's call takes the protocol's number first.
     let call = quote!($(fcx.mark("Call"))::new($(f.call.to_string()), $(quoted(&f.method))));
     let address = match reach {
@@ -212,18 +212,18 @@ fn render_method(fcx: &FileContext, f: &Function, reach: Reach, check: Option<ru
         Some(ms) => quote!(self.0.call_with_timeout($address, $params, core::time::Duration::from_millis($(ms.to_string())))),
         None => quote!(self.0.call($address, $params)),
     };
-    let (send, envelope_of) = match reach {
+    let (send, outcome_of) = match reach {
         Reach::Async => (
             quote! {
                 let reply = $call.await?;
                 let fmt = self.0.format();
             },
-            quote!(reply.envelope()),
+            quote!(reply.outcome()),
         ),
         _ => (quote!(let (reply, fmt) = $call?;), quote!(reply)),
     };
     let errors = f.throws.iter().map(|(ordinal, error)| quote! {
-        $(&envelope)::Err { id: $(format!("{ordinal}u16")), body } => {
+        $(&outcome)::Err { id: $(format!("{ordinal}u16")), body } => {
             let e: $error = fmt.decode(body)?;
             $(&err)($(&call_error)::App($(&f.err_ty)::$error(e)))
         }
@@ -233,11 +233,11 @@ fn render_method(fcx: &FileContext, f: &Function, reach: Reach, check: Option<ru
         pub $(if reach == Reach::Async { async }) fn $(&f.ident)($this$(f.sig_args())) -> $(&result)<$(&f.ret), $(&call_error)<$(&f.err_ty)>> {
             $check
             $send
-            match $envelope_of {
-                $(&envelope)::Ok(payload) => fmt.decode(payload)$(f.unwrap_return()).map_err($(&call_error)::Runtime),
+            match $outcome_of {
+                $(&outcome)::Ok(payload) => fmt.decode(payload)$(f.unwrap_return()).map_err($(&call_error)::Runtime),
                 $(for error in errors => $error$['\r'])
-                $(&envelope)::Err { id, .. } => $(&err)($(&call_error)::Runtime($(&runtime_error)::Remote { id })),
-                $(&envelope)::Fault => $(&err)($(&call_error)::Runtime($(&runtime_error)::Provider)),
+                $(&outcome)::Err { id, .. } => $(&err)($(&call_error)::Runtime($(&runtime_error)::Remote { id })),
+                $(&outcome)::Fault => $(&err)($(&call_error)::Runtime($(&runtime_error)::Provider)),
             }
         }
     }

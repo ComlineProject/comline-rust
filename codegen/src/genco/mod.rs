@@ -62,7 +62,7 @@ pub(crate) struct Needs {
     std: bool,
     big_array: bool,
 
-    /// The encodings (`datagram@2`) whose mapped type the code names.
+    /// The encodings (`comline.call@2`) whose mapped type the code names.
     encodings: BTreeSet<String>
 }
 
