@@ -79,6 +79,7 @@ pub const SUPPORT: SupportTable = &[
     (Feature::NestedNamespaces, Support::supported()),
     (Feature::LibMode, Support::supported()),
     (Feature::ExternalStd, Support::supported()),
+    (Feature::LinkedDependencies, Support::supported()),
     (Feature::ValidateOnDecode, Support::supported()),
     (Feature::EnvelopeJsonRpc, Support::supported()),
     (Feature::HandshakeNone, Support::supported()),

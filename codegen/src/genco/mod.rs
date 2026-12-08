@@ -63,7 +63,11 @@ pub(crate) struct Needs {
     big_array: bool,
 
     /// The encodings (`comline.call@2`) whose mapped type the code names.
-    encodings: BTreeSet<String>
+    encodings: BTreeSet<String>,
+
+    /// The linked dependencies whose types the code names, by the name the
+    /// package gives them.
+    linked: BTreeSet<String>,
 }
 
 impl Needs {
@@ -74,6 +78,7 @@ impl Needs {
         self.std |= other.std;
         self.big_array |= other.big_array;
         self.encodings.extend(other.encodings.iter().cloned());
+        self.linked.extend(other.linked.iter().cloned());
     }
 }
 

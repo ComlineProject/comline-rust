@@ -1,11 +1,15 @@
 == primitives (code)
 == primitives (lib)
+src/conformance.rs: IR_HASH = 0xed7334bac41feaef
 == optional_and_arrays (code)
 == optional_and_arrays (lib)
+src/conformance.rs: IR_HASH = 0xe68fb063d16763fe
 == enum_basic (code)
 == enum_basic (lib)
+src/conformance.rs: IR_HASH = 0x54629b6fb2cc187c
 == type_refs (code)
 == type_refs (lib)
+src/conformance.rs: IR_HASH = 0x5459333412d28449
 == protocol (code)
 conformance.rs: IR_HASH = 0x8ee00745c73a32b2
 conformance.rs: const SERVICE_CALLS: &[&str] = &["lookup", "count", "notify"];
@@ -62,18 +66,30 @@ src/conformance.rs: Call::new(1, "hush"
 CONNECTION_IR_HASH = 0x6fc29e1014b9b9c8
 == constant (code)
 == constant (lib)
+src/conformance.rs: IR_HASH = 0xdb2e9206dac5f131
 == shapes (code)
 == shapes (lib)
+src/conformance.rs: IR_HASH = 0xa8a7e31c306665c8
 == cross_schema (code)
 == cross_schema (lib)
+src/api.rs: IR_HASH = 0x529e95eab8ca94d9
+src/shared.rs: IR_HASH = 0x24fe429672cbcd48
 == import_alias (code)
 == import_alias (lib)
+src/api.rs: IR_HASH = 0xce9de174ccd00c43
+src/shared.rs: IR_HASH = 0x24fe429672cbcd48
 == import_glob (code)
 == import_glob (lib)
+src/api.rs: IR_HASH = 0xeff53a524718cd12
+src/shared.rs: IR_HASH = 0xc21cdfa0c1b209d6
 == nested_namespace (code)
 == nested_namespace (lib)
+src/group/first.rs: IR_HASH = 0xeefcdcaec7b253c5
+src/group/second.rs: IR_HASH = 0xe4d678cb05960495
+src/top.rs: IR_HASH = 0xeaa840c14a3fe33d
 == external_std (code)
 == external_std (lib)
+src/api.rs: IR_HASH = 0xe16abfbc1ee16b0c
 == validators (code)
 conformance.rs: IR_HASH = 0x8ff90f3074de9340
 conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
@@ -87,6 +103,7 @@ src/conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "rename"
+src/std/validators.rs: IR_HASH = 0x42c3f324c27880f4
 CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
 == validators_on_decode (code)
 conformance.rs: IR_HASH = 0x8ff90f3074de9340
@@ -101,6 +118,7 @@ src/conformance.rs: const SOCIAL_CALLS: &[&str] = &["rename"];
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: const PROTOCOL: ProtocolNumber = 0;
 src/conformance.rs: Call::new(0, "rename"
+src/std/validators.rs: IR_HASH = 0x42c3f324c27880f4
 CONNECTION_IR_HASH = 0x6e461c1558d7a5ee
 == envelope_jsonrpc (code)
 conformance.rs: IR_HASH = 0x0b25eb0ad3e9f1c0
@@ -334,8 +352,10 @@ src/conformance.rs: Call::new(2, "notify"
 CONNECTION_IR_HASH = 0x8ee00745c73a32b2
 == bounds (code)
 == bounds (lib)
+src/conformance.rs: IR_HASH = 0xb8ac2a15a33fef83
 == chars (code)
 == chars (lib)
+src/conformance.rs: IR_HASH = 0xb7270f5391cd2301
 == dependency_protocol (code)
 localdeps/greeting.rs: IR_HASH = 0x653ed335b8ab7ba0
 localdeps/greeting.rs: const FOO_CALLS: &[&str] = &["greet"];
@@ -344,6 +364,7 @@ localdeps/greeting.rs: const PROTOCOL: ProtocolNumber = 0;
 localdeps/greeting.rs: Call::new(0, "greet"
 CONNECTION_IR_HASH = 0xc1fed94bf808faea
 == dependency_protocol (lib)
+src/api.rs: IR_HASH = 0x46b1f714dfbd7602
 src/localdeps/greeting.rs: IR_HASH = 0x653ed335b8ab7ba0
 src/localdeps/greeting.rs: const FOO_CALLS: &[&str] = &["greet"];
 src/localdeps/greeting.rs: const PROTOCOL: ProtocolNumber = 0;
@@ -437,6 +458,16 @@ connection.rs: check_call(protocol, function
 CONNECTION_IR_HASH = 0x25ae4da556bd5773
 == dependency_imports (code)
 == dependency_imports (lib)
+src/api.rs: IR_HASH = 0x3361fdbbb5b5529f
+src/localdeps/geo.rs: IR_HASH = 0x084860760f13c413
+src/localdeps/paths.rs: IR_HASH = 0x67a17ce0c72d8f42
+src/localdeps/shapes.rs: IR_HASH = 0x546a212a219e39a3
+== linked_dependency (code)
+== linked_dependency (lib)
+src/api.rs: IR_HASH = 0x22dfe505ee2655e7
+src/localdeps/geo.rs: IR_HASH = 0x084860760f13c413
+src/localdeps/paths.rs: IR_HASH = 0x67a17ce0c72d8f42
+src/localdeps/shapes.rs: IR_HASH = 0x546a212a219e39a3
 == protocol async (code)
 conformance.rs: IR_HASH = 0x8ee00745c73a32b2
 conformance.rs: const SERVICE_CALLS: &[&str] = &["lookup", "count", "notify"];

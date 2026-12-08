@@ -10,7 +10,7 @@ use crate::genco::{
 use crate::ident::ident;
 
 //
-use comline_codegen::{connections, GenerateRequest, Mode, facts, stdlib, validation::Validation};
+use comline_codegen::{connections, GenerateRequest, Mode, facts, linking, validation::Validation};
 use comline_codegen::symbols::error_names;
 use comline_core::schema::idl::annotations::HANDSHAKE_NONE;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
@@ -32,6 +32,10 @@ pub struct Context<'r> {
     /// reference resolves against.
     pub emitted: Cow<'r, [(String, Vec<FrozenUnit>)]>,
 
+    /// What the package's connection hash covers: `emitted`, with the linked
+    /// dependencies' schemas too ([`linking::Split::hashed`]).
+    pub hashed: Cow<'r, [(String, Vec<FrozenUnit>)]>,
+
     /// `external_std` was on and std was in the request.
     pub needs_std_dependency: bool,
 
@@ -50,9 +54,9 @@ impl<'r> Context<'r> {
     /// Runs after `checks::run`: what's refused is refused there, and only
     /// what needs the built context to tell is refused here.
     pub fn new(req: &'r GenerateRequest) -> Result<Self> {
-        // Only *emission* is narrowed by `external_std`; `req.schemas` stays
-        // the list every reference resolves against.
-        let std = stdlib::split(&req.schemas, req.external_std);
+        // Only *emission* is narrowed by `external_std` and linking;
+        // `req.schemas` stays the list every reference resolves against.
+        let split = linking::split(req);
 
         // Resolved against every schema: a validator or alias can come from
         // one this crate doesn't emit (std's, under `external_std`).
@@ -65,12 +69,13 @@ impl<'r> Context<'r> {
 
         // The package's `Services`, `serve` and the rest, which each
         // protocol's file refers to rather than repeating.
-        let package = package::plan(req, &std.emitted);
+        let package = package::plan(req, &split.emitted);
 
         let ctx = Self {
             req,
-            emitted: std.emitted,
-            needs_std_dependency: std.needs_std_dependency,
+            emitted: split.emitted,
+            hashed: split.hashed,
+            needs_std_dependency: split.needs_std_dependency,
             validation,
             package_path,
             package,
@@ -280,5 +285,6 @@ pub fn test_request(schemas: Vec<(String, Vec<FrozenUnit>)>) -> GenerateRequest 
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     }
 }

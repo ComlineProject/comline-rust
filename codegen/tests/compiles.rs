@@ -356,6 +356,7 @@ fn build_generated_crate(label: &str, schemas: &[(String, Vec<FrozenUnit>)], ext
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     check_generated_crate(label, &req, None);
 }
@@ -489,12 +490,108 @@ fn a_generated_crate_using_a_dependencys_protocol_builds() {
             facts: None,
             dependencies,
             provenance: Default::default(),
+            linked: Default::default(),
         };
         if comline_codegen::facts::needed_in(&req) {
             req.facts = Some(comline_conformance::facts_for(&own, "comline.packed@1"));
         }
         check_generated_crate(fx.name, &req, None);
     }
+}
+
+/// A package linking its dependency (`dependencies = "link"`) builds against
+/// that dependency's own generated crate, at `deps/<name>` as `comline
+/// generation` puts it: the paths into it, the manifest entry and the
+/// `IR_HASH` checks all have to agree with what the dependency's crate
+/// really is. And a dependency crate generated from another version of its
+/// schemas fails the consumer's build on that check, naming the schema.
+#[test]
+fn a_generated_crate_linking_its_dependencys_crate_builds() {
+    let fx = comline_conformance::linked_dependency();
+    let request = |name: &str, schemas: Vec<(String, Vec<FrozenUnit>)>| GenerateRequest {
+        mode: Mode::Lib,
+        schemas,
+        package: PackageMeta { name: name.into(), version: "0.0.0".into() },
+        target: TargetLanguage {
+            language: "rust".into(),
+            version: comline_codegen_rust::LANG_VERSION.into(),
+        },
+        wire_format: "comline.packed@1".into(),
+        external_std: false,
+        validate_on_decode: Default::default(),
+        async_api: false,
+        wire: comline_codegen::wire::official_for("rust"),
+        facts: None,
+        dependencies: vec![],
+        provenance: Default::default(),
+        linked: Default::default(),
+    };
+
+    // The dependency as its own package generates it: its schemas at its
+    // root, as its own compile names them.
+    let own: Vec<(String, Vec<FrozenUnit>)> = fx
+        .schemas
+        .iter()
+        .filter_map(|(namespace, units)| {
+            namespace.strip_prefix("localdeps/").map(|own| (own.to_string(), units.clone()))
+        })
+        .collect();
+    let consumer = GenerateRequest {
+        dependencies: vec!["localdeps".into()],
+        linked: [(
+            "localdeps".to_string(),
+            comline_codegen::LinkedPackage {
+                package: "localdeps".into(),
+                source: comline_codegen::PackageSource::Path("deps/localdeps".into()),
+            },
+        )]
+        .into(),
+        ..request("comline-codegen-rust-compiletest", fx.schemas.clone())
+    };
+
+    let dir = std::env::temp_dir().join(format!("comline-rust-compiletest-linked-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let write = |root: &Path, req: &GenerateRequest| {
+        for f in generate_rust(req).expect("generation") {
+            let path = root.join(&f.path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, &f.contents).unwrap();
+        }
+    };
+    let build = || {
+        cargo_command()
+            .args(["build", "--quiet"])
+            .current_dir(&dir)
+            .env("CARGO_TARGET_DIR", dir.join("target"))
+            .output()
+            .expect("run cargo build")
+    };
+
+    write(&dir, &consumer);
+    write(&dir.join("deps/localdeps"), &request("localdeps", own.clone()));
+    let built = build();
+    assert!(
+        built.status.success(),
+        "a crate linking its dependency's failed to compile; left at {}:\n{}",
+        dir.display(),
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    // `geo`'s `Point` grew a field since the consumer was generated.
+    let mut newer = own;
+    let (_, geo) = newer.iter_mut().find(|(namespace, _)| namespace == "geo").unwrap();
+    let FrozenUnit::Struct(point) = &mut geo[0] else { panic!("`geo` starts with `Point`") };
+    point.fields.push(field("z", "s32"));
+    write(&dir.join("deps/localdeps"), &request("localdeps", newer));
+    let built = build();
+    let stderr = String::from_utf8_lossy(&built.stderr);
+    assert!(
+        !built.status.success() && stderr.contains("`localdeps` was generated from another version of its schema `geo`"),
+        "a dependency crate of another version should fail the build on its check; left at {}:\n{stderr}",
+        dir.display()
+    );
+
+    let _ = fs::remove_dir_all(&dir);
 }
 
 /// Constants of every shape the IDL allows, actually compiled. String
@@ -658,6 +755,7 @@ fn generated_validators_run() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     check_generated_crate("validators", &req, Some(VALIDATED_BEHAVIOUR));
 }
@@ -785,6 +883,7 @@ fn generated_connection_protocols_call_both_ways() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     let files = generate_rust(&req).unwrap();
     let link = &files
@@ -927,6 +1026,7 @@ fn generated_jsonrpc_connection_protocols_call_both_ways() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     let files = generate_rust(&req).unwrap();
     let link = &files
@@ -1003,6 +1103,7 @@ fn bare_jsonrpc_names_that_would_clash_on_a_connection_are_refused() {
             facts: None,
             dependencies: vec![],
             provenance: Default::default(),
+            linked: Default::default(),
         };
         generate_rust(&req).map(|_| ())
     };
@@ -1045,6 +1146,7 @@ fn generated_async_connection_protocols_call_both_ways() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     let files = generate_rust(&req).unwrap();
     let manifest = &files
@@ -1184,6 +1286,7 @@ fn game_request(schemas: &[(String, Vec<FrozenUnit>)], async_api: bool) -> Gener
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     }
 }
 
@@ -1488,6 +1591,7 @@ fn keyword_names_build_and_keep_their_wire_names() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     check_generated_crate("keywords", &req, Some(KEYWORDS_BEHAVIOUR));
 }
@@ -1537,6 +1641,7 @@ fn a_third_party_envelope_and_format_build() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     build_against_acme_stub(
         "acme",
@@ -1693,6 +1798,7 @@ fn a_third_party_handshake_runs() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     let files = generate_rust(&req).unwrap();
     let file = |end: &str| {
@@ -1768,6 +1874,7 @@ fn a_third_party_handshake_runs_on_an_async_connection() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     let stub = format!("{HELLO_STUB}{HELLO_ASYNC_STUB}");
     build_against_acme_stub("hello-async", &req, &stub, Some(HELLO_ASYNC_BEHAVIOUR));
@@ -2000,6 +2107,7 @@ fn schema_names_the_generated_code_also_uses_build_async() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     check_generated_crate("collisions-async", &req, None);
 }
@@ -2063,6 +2171,7 @@ fn generated_bounds_are_checked_while_decoding_and_encoding() {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     check_generated_crate("bounds", &req, Some(BOUNDED_BEHAVIOUR));
 }
@@ -2301,6 +2410,7 @@ fn chat_request(
         facts: Some(facts),
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     }
 }
 

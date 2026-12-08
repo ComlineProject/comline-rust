@@ -2,6 +2,10 @@
 // For Rust 1.85.0 or later; verified up to 1.99.
 use serde::{Deserialize, Serialize};
 
+/// Canonical digest of the frozen IR this file was generated from — what
+/// a package that links this crate checks it was generated against.
+pub const IR_HASH: u64 = 0x71bfecf88fb5c96b;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HttpMethod {
     GET,

@@ -24,6 +24,7 @@ fn code_req(schemas: &[(String, Vec<FrozenUnit>)]) -> GenerateRequest {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     }
 }
 
@@ -47,6 +48,7 @@ fn lib_req(schemas: &[(String, Vec<FrozenUnit>)]) -> GenerateRequest {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     }
 }
 
@@ -1174,6 +1176,153 @@ fn external_std_without_any_std_reference_adds_no_dependency() {
         .unwrap()
         .contents;
     assert!(!cargo_toml.contains("comline_std"), "got: {cargo_toml}");
+}
+
+/// A package whose `main` names `shared`'s `Point` (its schema `geo`), and
+/// that dependency's schema, linked under `name` when one is given.
+fn linked_req(base: GenerateRequest, name: Option<&str>) -> GenerateRequest {
+    let point = FrozenUnit::Struct(unit_items::Struct {
+        docstring: None,
+        parameters: vec![],
+        name: "Point".to_string(),
+        fields: vec![],
+        span: (0, 0),
+    });
+    let holder = vec![
+        FrozenUnit::Import(unit_items::Import { path: "shared::geo::Point".to_string(), alias: None, span: (0, 0) }),
+        FrozenUnit::Struct(unit_items::Struct {
+            docstring: None,
+            parameters: vec![],
+            name: "Holder".to_string(),
+            fields: vec![FrozenUnit::Field(unit_items::Field {
+                docstring: None,
+                parameters: vec![],
+                optional: false,
+                name: "at".to_string(),
+                ty: TypeRef::Named("Point".to_string()),
+                default: None,
+                span: (0, 0),
+            })],
+            span: (0, 0),
+        }),
+    ];
+    let linked = name.map(|name| {
+        let package = comline_codegen::LinkedPackage {
+            package: "shared-types".into(),
+            source: comline_codegen::PackageSource::Path("deps/shared-types".into()),
+        };
+        (name.to_string(), package)
+    });
+    GenerateRequest {
+        schemas: vec![
+            ("main".to_string(), holder),
+            ("shared/geo".to_string(), vec![FrozenUnit::Namespace("shared::geo".into()), point]),
+        ],
+        dependencies: vec!["shared".into()],
+        linked: linked.into_iter().collect(),
+        ..base
+    }
+}
+
+#[test]
+fn a_linked_dependency_is_referenced_from_its_own_crate_in_lib_mode() {
+    let req = linked_req(lib_req(&[]), Some("shared"));
+    let files = generate_rust(&req).unwrap();
+    let by_path = |p: &str| files.iter().find(|f| f.path.to_str().unwrap() == p);
+
+    assert!(by_path("src/shared/geo.rs").is_none(), "a linked dependency's schema isn't emitted");
+    let cargo_toml = &by_path("Cargo.toml").unwrap().contents;
+    assert!(
+        cargo_toml.contains(r#"shared = { package = "shared-types", path = "deps/shared-types" }"#),
+        "got: {cargo_toml}"
+    );
+    let main_rs = &by_path("src/main.rs").unwrap().contents;
+    assert!(main_rs.contains("pub at: ::shared::geo::Point,"), "got: {main_rs}");
+    // Checked against the hash `shared`'s own crate has for `geo`: its
+    // namespace there is `geo`.
+    let own = comline_core::schema::ir::frozen::schema_ir_hash(&[
+        FrozenUnit::Namespace("geo".into()),
+        FrozenUnit::Struct(unit_items::Struct {
+            docstring: None,
+            parameters: vec![],
+            name: "Point".to_string(),
+            fields: vec![],
+            span: (0, 0),
+        }),
+    ]);
+    assert!(
+        main_rs.contains(&format!("::shared::geo::IR_HASH == {own:#018x},")),
+        "got: {main_rs}"
+    );
+}
+
+#[test]
+fn a_linked_dependency_is_noted_in_code_mode() {
+    let files = generate_rust(&linked_req(code_req(&[]), Some("shared"))).unwrap();
+    assert!(!files.iter().any(|f| f.path.to_str().unwrap() == "shared/geo.rs"));
+    let main_rs = &files.iter().find(|f| f.path.to_str().unwrap() == "main.rs").unwrap().contents;
+    assert!(
+        main_rs.contains(r#"// shared = { package = "shared-types", path = "deps/shared-types" }"#),
+        "code mode has no manifest to add the dependency to - it should say so: {main_rs}"
+    );
+    assert!(main_rs.contains("pub at: ::shared::geo::Point,"), "got: {main_rs}");
+}
+
+#[test]
+fn an_inlined_dependency_is_unchanged_by_linking_another() {
+    let mut req = linked_req(lib_req(&[]), Some("shared"));
+    req.linked = [("other".to_string(), req.linked.remove("shared").unwrap())].into();
+    let files = generate_rust(&req).unwrap();
+    let by_path = |p: &str| files.iter().find(|f| f.path.to_str().unwrap() == p);
+    assert!(by_path("src/shared/geo.rs").is_some());
+    assert!(!by_path("Cargo.toml").unwrap().contents.contains("shared-types"));
+    let main_rs = &by_path("src/main.rs").unwrap().contents;
+    assert!(main_rs.contains("pub at: crate::shared::geo::Point,"), "got: {main_rs}");
+}
+
+#[test]
+fn linking_leaves_the_connection_hash_as_it_was() {
+    let protocol = |units: &mut Vec<FrozenUnit>| {
+        units.push(FrozenUnit::Protocol(unit_items::Protocol {
+            docstring: String::new(),
+            parameters: vec![],
+            name: "Places".to_string(),
+            functions: vec![],
+            span: (0, 0),
+        }))
+    };
+    let hash = |req: GenerateRequest| {
+        let files = generate_rust(&req).unwrap();
+        let main_rs = &files.iter().find(|f| f.path.to_str().unwrap() == "src/main.rs").unwrap().contents;
+        let package = &files.iter().find(|f| f.path.to_str().unwrap() == "src/lib.rs").unwrap().contents;
+        let line = [main_rs, package]
+            .into_iter()
+            .flat_map(|text| text.lines())
+            .find(|line| line.contains("pub const CONNECTION_IR_HASH"))
+            .map(str::to_string)
+            .unwrap_or_else(|| panic!("no connection hash in: {main_rs}\n{package}"));
+        line
+    };
+    let mut inlined = linked_req(lib_req(&[]), None);
+    protocol(&mut inlined.schemas[0].1);
+    let mut linked = linked_req(lib_req(&[]), Some("shared"));
+    protocol(&mut linked.schemas[0].1);
+    assert_eq!(hash(inlined), hash(linked));
+}
+
+#[test]
+fn a_linked_dependency_named_like_a_crate_in_use_is_refused() {
+    let mut req = linked_req(lib_req(&[]), Some("shared"));
+    req.linked = [("serde".to_string(), req.linked.remove("shared").unwrap())].into();
+    req.dependencies = vec!["serde".into()];
+    req.schemas[1].0 = "serde/geo".into();
+    req.schemas[0].1[0] = FrozenUnit::Import(unit_items::Import {
+        path: "serde::geo::Point".to_string(),
+        alias: None,
+        span: (0, 0),
+    });
+    let err = generate_rust(&req).unwrap_err().to_string();
+    assert!(err.contains("`serde`"), "{err}");
 }
 
 /// A schema of nothing but constants generated an empty file - the

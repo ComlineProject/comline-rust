@@ -22,9 +22,13 @@ pub fn render_type(fcx: &FileContext, ty: &TypeRef) -> rust::Tokens {
             .or_else(|| imports::qualified(fcx.ctx.req, fcx.namespace, name))
         {
             Some(path) => {
-                // `std` under `external_std` is another crate to depend on.
+                // `std` under `external_std` is another crate to depend on,
+                // and so is a linked dependency.
                 if path.starts_with("comline_std::") {
                     fcx.needs.borrow_mut().std = true;
+                }
+                if let Some(dependency) = imports::linked_dependency_of(fcx.ctx.req, &path) {
+                    fcx.needs.borrow_mut().linked.insert(dependency.to_string());
                 }
                 quote!($(path.as_str()))
             },

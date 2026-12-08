@@ -63,6 +63,7 @@ see [`FEATURES.md`](FEATURES.md) (or [`features.json`](features.json)).
 | nested namespaces <br><sub>`nested-namespaces`</sub> | ✅ supported |
 | `lib` mode <br><sub>`lib-mode`</sub> | ✅ supported |
 | `external_std` <br><sub>`external-std`</sub> | ✅ supported |
+| linked dependencies <br><sub>`linked-dependencies`</sub> | ✅ supported |
 | `validate_on_decode` <br><sub>`validate-on-decode`</sub> | ✅ supported |
 | JSON-RPC envelope <br><sub>`envelope-jsonrpc`</sub> | ✅ supported |
 | no handshake <br><sub>`handshake-none`</sub> | ✅ supported |

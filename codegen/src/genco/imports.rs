@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use crate::ident::ident;
 
 //
-use comline_codegen::facts;
+use comline_codegen::{facts, linking};
 use comline_codegen::protocol::Provenance;
 use comline_codegen::stdlib::is_std_namespace;
 use comline_codegen::symbols::Origin;
@@ -122,8 +122,9 @@ pub fn is_prelude(name: &str) -> bool {
 
 
 /// Where each name the schema `namespace` imports from another is written
-/// from, by the name the schema binds it to: `crate::shared::Point`, or for
-/// `std` under `external_std`, `comline_std::..`.
+/// from, by the name the schema binds it to: `crate::shared::Point`, for
+/// `std` under `external_std`, `comline_std::..`, and for a linked
+/// dependency, `::shared::..`.
 ///
 /// An import that resolves to no schema in the request is left out; `checks`
 /// refuses it before anything is rendered ([`unresolved`]).
@@ -131,7 +132,7 @@ pub fn schema_imports(req: &GenerateRequest, namespace: &str, units: &[FrozenUni
     let mut map = HashMap::new();
     for (bound, import) in schema_import_leaves(units) {
         if let Some(origin) = resolve(req, namespace, import) {
-            map.insert(bound, origin_path(&origin, req.external_std));
+            map.insert(bound, origin_path(req, &origin));
         }
     }
 
@@ -170,7 +171,7 @@ fn schema_import_leaves(units: &[FrozenUnit]) -> impl Iterator<Item = (String, &
 /// (`shared::geo::Point`, no `use`) is written from, as an import of that
 /// path would be. `None` for a bare name, or a path to no schema.
 pub fn qualified(req: &GenerateRequest, from: &str, name: &str) -> Option<String> {
-    resolve(req, from, name).map(|origin| origin_path(&origin, req.external_std))
+    resolve(req, from, name).map(|origin| origin_path(req, &origin))
 }
 
 
@@ -228,10 +229,16 @@ fn same_namespace(a: &str, b: &str) -> bool {
 
 /// Where an [`Origin`] is written from: `crate::<namespace>::<name>`, except
 /// `std` under `external_std`, which is `comline_std::<rest>::<name>` (its
-/// leading `std` segment stripped, `comline_std` being its own crate root).
-fn origin_path(origin: &Origin, external_std: bool) -> String {
+/// leading `std` segment stripped, `comline_std` being its own crate root),
+/// and a linked dependency's, which is `::<dependency>::<rest>::<name>`
+/// (the same, in the dependency's own crate; the leading `::` so no module
+/// of the package's own can stand in for it).
+fn origin_path(req: &GenerateRequest, origin: &Origin) -> String {
     let Origin { namespace, declared } = origin;
-    if external_std && is_std_namespace(namespace) {
+    if let Some(linked) = linking::linked_namespace(req, namespace) {
+        return format!("{}::{}", linked_module(linked.name, &linked.namespace), ident(declared));
+    }
+    if req.external_std && is_std_namespace(namespace) {
         let prefix = match namespace.strip_prefix("std/") {
             Some(rest) => format!("comline_std::{}", segments(rest)),
             None => "comline_std".to_string(),
@@ -240,6 +247,23 @@ fn origin_path(origin: &Origin, external_std: bool) -> String {
     }
 
     format!("crate::{}::{}", segments(namespace), ident(declared))
+}
+
+
+/// The module of a linked dependency's schema: `::<dependency>::<namespace>`,
+/// `namespace` being the schema's in the dependency's own package.
+pub fn linked_module(dependency: &str, namespace: &str) -> String {
+    std::iter::once(ident(dependency))
+        .chain(facts::namespace_segments(namespace).map(ident))
+        .fold(String::new(), |path, segment| format!("{path}::{segment}"))
+}
+
+
+/// The linked dependency whose crate `path` (as [`origin_path`] wrote it)
+/// is in, by the name the package gives it.
+pub fn linked_dependency_of<'r>(req: &'r GenerateRequest, path: &str) -> Option<&'r str> {
+    let first = path.strip_prefix("::")?.split("::").next()?;
+    req.linked.keys().find(|name| ident(name) == first).map(String::as_str)
 }
 
 
