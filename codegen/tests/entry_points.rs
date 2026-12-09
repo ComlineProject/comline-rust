@@ -92,13 +92,14 @@ fn the_package_module_opens_with_what_to_use() {
     assert!(doc.contains("`comline.call@3` envelope"), "{doc}");
     assert!(!doc.contains("ClientServices"), "{doc}");
 
-    // Async: awaited, run, called through a handle.
+    // Async: awaited, run, called through a handle, set up from `options`.
     let asynchronous = files(&fixture("connections_async"), Mode::Code, true);
     let doc = header(file(&asynchronous, "connection.rs"));
     assert!(
-        doc.contains("[`serve`]`(transport, Services { chat: .. }).await`"),
+        doc.contains("[`serve`]`(transport, Services { chat: .. }, options).await`"),
         "{doc}"
     );
+    assert!(doc.contains("`ConnectionOptions::new().timer(..)`"), "{doc}");
     assert!(
         doc.contains("`ChatAsyncSender::new(&conn.handle()).send(..).await`"),
         "{doc}"

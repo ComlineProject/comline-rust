@@ -650,11 +650,11 @@ fn an_unmapped_handshake_is_an_error_not_a_fallback() {
     );
 }
 
-/// On an async connection a namespaced handshake runs through
-/// `AsyncConnection::accept_with` / `connect_with`, as on a blocking one:
-/// never quietly as `comline.handshake@1`.
+/// On an async connection a namespaced handshake runs through the builder's
+/// `accept` / `connect`, set up from the caller's options: never quietly as
+/// `comline.handshake@1`.
 #[test]
-fn a_third_party_handshake_on_an_async_connection_runs_through_with() {
+fn a_third_party_handshake_on_an_async_connection_runs_through_the_builder() {
     let schemas = vec![("link".to_string(), hello_protocol("com.acme.hello@1"))];
     let mut req = GenerateRequest {
         async_api: true,
@@ -673,8 +673,8 @@ fn a_third_party_handshake_on_an_async_connection_runs_through_with() {
     let (lib, link) = (file("src/lib.rs"), file("src/link.rs"));
     for side in ["accept", "connect"] {
         let open = format!(
-            "comline_runtime::connection::AsyncConnection::{side}_with(transport, Format::default(), \
-             comline_runtime::contract::Call2Envelope, &mut acme_encodings::Hello, CONNECTION_IR_HASH).await?"
+            "comline_runtime::connection::AsyncConnection::builder(transport, Format::default(), \
+             comline_runtime::contract::Call2Envelope).options(options).{side}(&mut acme_encodings::Hello, CONNECTION_IR_HASH).await?"
         );
         assert!(lib.contains(&open), "{lib}");
     }

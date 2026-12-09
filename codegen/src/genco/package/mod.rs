@@ -337,13 +337,15 @@ fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens 
         docs.push(format!("- Implement the trait of each protocol the client provides: {}.", traits(client)));
     }
 
+    // An async package's functions take the connection's options last.
+    let options = if shape.asynchronous { ", options" } else { "" };
     let serve_args = match server.is_empty() {
-        true => "transport".to_string(),
-        false => format!("transport, Services {{ {} }}", fields(server)),
+        true => format!("transport{options}"),
+        false => format!("transport, Services {{ {} }}{options}", fields(server)),
     };
     let connect_args = match client.is_empty() {
-        true => "transport".to_string(),
-        false => format!("transport, ClientServices {{ {} }}", fields(client)),
+        true => format!("transport{options}"),
+        false => format!("transport, ClientServices {{ {} }}{options}", fields(client)),
     };
     if shape.asynchronous {
         docs.push(format!(
@@ -351,6 +353,11 @@ fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens 
              connection back first, not yet running: take its `handle()` to call the client, then `run().await` it."
         ));
         docs.push(format!("- Dial with [`connect`]`({connect_args}).await`, then `run().await` the connection it returns."));
+        docs.push(
+            "- `options` sets the connection up before its handshake: `ConnectionOptions::new().timer(..)` gives the \
+             handshake a deadline, `Default::default()` waits as long as the peer takes."
+                .to_string(),
+        );
     } else {
         docs.push(format!(
             "- Serve with [`serve`]`({serve_args})`, which serves every call until the peer leaves. [`accept`] hands \

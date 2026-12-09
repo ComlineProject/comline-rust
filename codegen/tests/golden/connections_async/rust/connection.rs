@@ -4,14 +4,16 @@
 //!
 //! - Implement the trait of each protocol the server provides: `conformance::Chat`.
 //! - Implement the trait of each protocol the client provides: `conformance::Events`.
-//! - Serve with [`serve`]`(transport, Services { chat: .. }).await`, which runs until the peer leaves. [`accept`] hands the connection back first, not yet running: take its `handle()` to call the client, then `run().await` it.
-//! - Dial with [`connect`]`(transport, ClientServices { events: .. }).await`, then `run().await` the connection it returns.
+//! - Serve with [`serve`]`(transport, Services { chat: .. }, options).await`, which runs until the peer leaves. [`accept`] hands the connection back first, not yet running: take its `handle()` to call the client, then `run().await` it.
+//! - Dial with [`connect`]`(transport, ClientServices { events: .. }, options).await`, then `run().await` the connection it returns.
+//! - `options` sets the connection up before its handshake: `ConnectionOptions::new().timer(..)` gives the handshake a deadline, `Default::default()` waits as long as the peer takes.
 //! - To provide only some of a side's protocols, start from `Services::new().with_chat(..)` or `ClientServices::new().with_events(..)` and add each with its `with_` method, or write [`Absent`] in the fields left out. The connection then has a dispatcher for those only.
 //! - Call the server from the dialling side: `ChatAsyncSender::new(&conn.handle()).send(..).await`.
 //! - Call the client from the accepting side, on the connection [`accept`] returns or the peer a handler is given: `EventsAsyncSender::new(&conn.handle()).shown(..).await`.
 //!
 //! [`Connection<T>`](Connection) names the connection over a transport `T`, written `Connection<Tcp>`; [`Format`] is the package's wire format.
 
+use comline_runtime::connection::ConnectionOptions;
 use comline_runtime::contract::RuntimeError;
 use comline_runtime::transport::AsyncTransport;
 
@@ -151,22 +153,28 @@ impl<Events: ProvideConformanceEvents> ClientServices<Events> {
 /// every protocol in `services` on it. The connection comes back not yet
 /// running, so the caller can take a `handle()` to call the client with
 /// before it runs.
-pub async fn accept<T: AsyncTransport, Chat: ProvideConformanceChat>(transport: T, services: Services<Chat>) -> Result<Connection<T>, RuntimeError> {
-    let mut conn = comline_runtime::connection::AsyncConnection::accept(transport, Format::default(), CONNECTION_IR_HASH).await?;
+///
+/// `options` sets the connection up before the handshake runs: give it a
+/// `timer` for the handshake to have a deadline.
+pub async fn accept<T: AsyncTransport, Chat: ProvideConformanceChat>(transport: T, services: Services<Chat>, options: ConnectionOptions) -> Result<Connection<T>, RuntimeError> {
+    let mut conn = comline_runtime::connection::AsyncConnection::builder(transport, Format::default(), comline_runtime::contract::Call2Envelope).options(options).accept(&mut comline_runtime::handshake::Handshake1, CONNECTION_IR_HASH).await?;
     services.provide_on(&mut conn)?;
     Ok(conn)
 }
 
 /// [`accept`], then serve every call until the peer leaves.
-pub async fn serve<T: AsyncTransport, Chat: ProvideConformanceChat>(transport: T, services: Services<Chat>) -> Result<(), RuntimeError> {
-    accept(transport, services).await?.run().await
+pub async fn serve<T: AsyncTransport, Chat: ProvideConformanceChat>(transport: T, services: Services<Chat>, options: ConnectionOptions) -> Result<(), RuntimeError> {
+    accept(transport, services, options).await?.run().await
 }
 
 /// Dial over `transport`: run the handshake, then provide every protocol in
 /// `services`, which the server calls. Call the server's protocols through
 /// their senders.
-pub async fn connect<T: AsyncTransport, Events: ProvideConformanceEvents>(transport: T, services: ClientServices<Events>) -> Result<Connection<T>, RuntimeError> {
-    let mut conn = comline_runtime::connection::AsyncConnection::connect(transport, Format::default(), CONNECTION_IR_HASH).await?;
+///
+/// `options` sets the connection up before the handshake runs: give it a
+/// `timer` for the handshake to have a deadline.
+pub async fn connect<T: AsyncTransport, Events: ProvideConformanceEvents>(transport: T, services: ClientServices<Events>, options: ConnectionOptions) -> Result<Connection<T>, RuntimeError> {
+    let mut conn = comline_runtime::connection::AsyncConnection::builder(transport, Format::default(), comline_runtime::contract::Call2Envelope).options(options).connect(&mut comline_runtime::handshake::Handshake1, CONNECTION_IR_HASH).await?;
     services.provide_on(&mut conn)?;
     Ok(conn)
 }
