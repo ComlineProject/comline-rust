@@ -1,5 +1,5 @@
 {
-  "commit": "d54a2b91cd01481223b556e35c335488d1430a98",
+  "commit": "13e4cb0140726e040b107cfd57b7cca082b7f0bc",
   "format": 1,
   "subjects": [
     {
@@ -15,7 +15,8 @@
             "validators_on_decode",
             "lockstep",
             "bounds",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "state": "supported",
           "tracking": null
@@ -209,7 +210,8 @@
             "validators_on_decode",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "state": "supported",
           "tracking": null
@@ -226,7 +228,16 @@
           "note": null,
           "proven_by": [
             "nested_namespace",
-            "external_std"
+            "external_std",
+            "linked_dependency"
+          ],
+          "state": "supported",
+          "tracking": null
+        },
+        "linked-dependencies": {
+          "note": null,
+          "proven_by": [
+            "linked_dependency"
           ],
           "state": "supported",
           "tracking": null
@@ -242,7 +253,8 @@
             "dependency_and_own_protocols",
             "nested_protocol",
             "connections_subset",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "state": "supported",
           "tracking": null
@@ -257,7 +269,8 @@
             "validators",
             "validators_on_decode",
             "bounds",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "state": "supported",
           "tracking": null
@@ -311,7 +324,8 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "state": "supported",
           "tracking": null
