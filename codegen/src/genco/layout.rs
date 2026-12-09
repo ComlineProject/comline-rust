@@ -11,7 +11,7 @@ use crate::genco::{
 use crate::ident::ident;
 
 //
-use comline_codegen::GeneratedFile;
+use comline_codegen::{GeneratedFile, LinkedPackage};
 use comline_codegen::modules::{NamespaceTree, TreeLayout};
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
 
@@ -79,6 +79,7 @@ pub fn lib(
     };
 
     let encodings = encoding_crates(ctx, &needs);
+    let linked = linked_crates(ctx, &needs);
     let mut files = vec![GeneratedFile {
         path: PathBuf::from("Cargo.toml"),
         contents: cargo::render_cargo_toml(&CargoTomlArgs {
@@ -89,6 +90,7 @@ pub fn lib(
             needs_std: ctx.needs_std_dependency,
             needs_big_array: needs.big_array,
             encodings: &encodings,
+            linked: &linked,
         }),
     }];
 
@@ -176,7 +178,25 @@ fn dependency_notes(ctx: &Context, namespace: &str, needs: &Needs) -> String {
         ));
     }
 
+    for (name, package) in linked_crates(ctx, needs) {
+        notes.push_str(&format!(
+            "// This file references `{name}`, a linked dependency - add it to your Cargo.toml:\n\
+             // {name} = {}\n",
+            cargo::linked_entry(name, package).to_string().trim()
+        ));
+    }
+
     notes
+}
+
+
+/// Each linked dependency `needs` names, with its package.
+fn linked_crates<'r>(ctx: &Context<'r>, needs: &Needs) -> Vec<(&'r str, &'r LinkedPackage)> {
+    ctx.req.linked
+        .iter()
+        .filter(|(name, _)| needs.linked.contains(*name))
+        .map(|(name, package)| (name.as_str(), package))
+        .collect()
 }
 
 

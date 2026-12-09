@@ -8,10 +8,10 @@ mod aliases;
 mod protocols;
 
 //
-use crate::genco::{bounds, context::{Context, FileContext}, Rendered};
+use crate::genco::{bounds, context::{Context, FileContext}, imports, Rendered};
 
 //
-use comline_codegen::connections;
+use comline_codegen::{connections, linking, Mode};
 use comline_core::schema::ir::frozen::schema_ir_hash;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
 use comline_core::schema::ir::frozen::unit_items;
@@ -61,6 +61,10 @@ pub fn render(ctx: &Context, namespace: &str, units: &[FrozenUnit]) -> Result<Re
     // The bounds helpers the items above turned out to share.
     tokens.append(bounds::render_helpers(&fcx));
 
+    // That each linked dependency the items name was generated from the
+    // schemas this file was.
+    tokens.append(render_link_checks(&fcx));
+
     // A trait the schema took the name of is written by its full path, and
     // imported as `_` above everything else so its methods stay callable.
     // Not every file calls one, and a warning there is one a consumer can't
@@ -103,6 +107,18 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
 
     let mut tokens = rust::Tokens::new();
     if protocols.is_empty() {
+        // A `lib` crate may be linked by another package's, which checks
+        // what each of its modules was generated from.
+        if req.mode == Mode::Lib {
+            quote_in! { tokens =>
+                $(render_docs(Some(
+                    "Canonical digest of the frozen IR this file was generated from — what\n\
+                     a package that links this crate checks it was generated against."
+                )))
+                pub const IR_HASH: u64 = $(format!("{:#018x}", schema_ir_hash(fcx.units)));
+            }
+            tokens.line();
+        }
         return Ok(tokens);
     }
 
@@ -151,7 +167,7 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
                 "Digest of every schema in the package — what a connection's handshake\n\
                  checks, so both ends agree on each protocol's number."
             )))
-            pub const CONNECTION_IR_HASH: u64 = $(format!("{:#018x}", connections::connection_ir_hash(&ctx.emitted)));
+            pub const CONNECTION_IR_HASH: u64 = $(format!("{:#018x}", connections::connection_ir_hash(&ctx.hashed)));
         }
         tokens.line();
     }
@@ -167,6 +183,40 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
     }
 
     Ok(tokens)
+}
+
+/// A compile-time check, for each linked dependency the file names, that
+/// each of the dependency's schemas has the IR hash in its crate that it has
+/// in this package: a crate generated from another version of the dependency
+/// fails to build here, with the schema named, rather than with whatever
+/// type no longer fits.
+fn render_link_checks(fcx: &FileContext) -> rust::Tokens {
+    let req = fcx.ctx.req;
+    let mut tokens = rust::Tokens::new();
+    for dependency in &fcx.needs.borrow().linked {
+        for (namespace, units) in &req.schemas {
+            let Some(linked) = linking::linked_namespace(req, namespace) else { continue };
+            if linked.name != dependency {
+                continue;
+            }
+            let hash = format!("{:#018x}", linking::linked_ir_hash(units, &linked.namespace));
+            let message = format!(
+                "`{dependency}` was generated from another version of its schema `{}`: generate it again",
+                linked.namespace
+            );
+            quote_in! { tokens =>
+                const _: () = assert!(
+                    $(imports::linked_module(dependency, &linked.namespace))::IR_HASH == $hash,
+                    $(quoted(message)),
+                );
+            }
+            tokens.push();
+        }
+    }
+    if !tokens.is_empty() {
+        tokens.line();
+    }
+    tokens
 }
 
 /// A docstring as `///` lines, one per line of it.

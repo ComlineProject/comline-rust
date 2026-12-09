@@ -1,9 +1,10 @@
 //
 use crate::genco::derived::derived_names;
 use crate::genco::imports;
+use crate::ident::ident;
 
 //
-use comline_codegen::{collisions, connections, facts, features, stdlib, wire, GenerateRequest};
+use comline_codegen::{collisions, connections, facts, features, linking, wire, GenerateRequest};
 
 //
 use eyre::Result;
@@ -30,7 +31,7 @@ pub fn run(req: &GenerateRequest) -> Result<()> {
     // the schema: `protocol Gateway` beside an `error GatewayError` would be
     // two types of one name, in code the author never wrote. Checked for
     // every schema the crate emits before any is rendered.
-    let emitted = stdlib::split(&req.schemas, req.external_std).emitted;
+    let emitted = linking::split(req).emitted;
     for (namespace, units) in emitted.iter() {
         collisions::check(namespace, units, derived_names(req, units))?;
     }
@@ -47,6 +48,27 @@ pub fn run(req: &GenerateRequest) -> Result<()> {
         .collect();
     if !unresolved.is_empty() {
         eyre::bail!("imports that name no schema in the request: {}", unresolved.join(", "));
+    }
+
+    // A linked dependency's crate is named in the code by the dependency's
+    // name, at the root of every path (`::shared::..`): one named like a
+    // crate the output depends on already would be that crate instead.
+    let taken: Vec<String> = ["core", "alloc", "std", "serde", "serde_big_array", "comline_runtime", "comline_std"]
+        .into_iter()
+        .map(str::to_string)
+        .chain(req.wire.values().filter_map(|m| m.package.as_deref()).map(|p| p.replace('-', "_")))
+        .collect();
+    let clashing: Vec<&str> = req.linked
+        .keys()
+        .filter(|name| taken.contains(&ident(name)))
+        .map(String::as_str)
+        .collect();
+    if !clashing.is_empty() {
+        eyre::bail!(
+            "linked dependencies named like a crate the generated code uses already: `{}` - give the \
+             dependency another name in config.idp, or inline it (`dependencies = \"inline\"`)",
+            clashing.join("`, `")
+        );
     }
 
     // JSON-RPC protocols sharing a connection whose bare method names one

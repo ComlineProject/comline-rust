@@ -2,7 +2,7 @@
 use crate::deps_pin::{RUNTIME_GIT, RUNTIME_REV, STD_GIT, STD_REV};
 
 //
-use comline_codegen::PackageMeta;
+use comline_codegen::{LinkedPackage, PackageMeta, PackageSource};
 use toml_edit::{value, Array, DocumentMut, InlineTable, Item, Table, Value};
 
 
@@ -34,6 +34,10 @@ pub struct CargoTomlArgs<'a> {
     /// Each mapped encoding's crate the code names a type of, and the
     /// version it asks for (any, if it asks for none).
     pub encodings: &'a [(&'a str, Option<&'a str>)],
+
+    /// Each linked dependency the code names a type of, by the name the
+    /// package gives it, which the code calls its crate by.
+    pub linked: &'a [(&'a str, &'a LinkedPackage)],
 }
 
 
@@ -89,6 +93,10 @@ fn render_dependencies(args: &CargoTomlArgs) -> Table {
         deps.insert("comline_std", inline([("git", STD_GIT.into()), ("rev", STD_REV.into())]));
     }
 
+    for (name, package) in args.linked {
+        deps.insert(name, linked_entry(name, package));
+    }
+
     // A crate that's a dependency already (`comline-runtime`, which the
     // official encodings come from) isn't added twice.
     for (package, version) in args.encodings {
@@ -98,6 +106,24 @@ fn render_dependencies(args: &CargoTomlArgs) -> Table {
     }
 
     deps
+}
+
+
+/// A linked dependency's entry: where its crate is, and the crate's own
+/// name when it isn't the one the code calls it by.
+pub fn linked_entry(name: &str, package: &LinkedPackage) -> Item {
+    let mut entries: Vec<(&'static str, Value)> = Vec::new();
+    if package.package != name {
+        entries.push(("package", package.package.as_str().into()));
+    }
+    match &package.source {
+        PackageSource::Path(path) => entries.push(("path", path.as_str().into())),
+        PackageSource::Git { url, rev } => {
+            entries.push(("git", url.as_str().into()));
+            entries.push(("rev", rev.as_str().into()));
+        }
+    }
+    inline(entries)
 }
 
 
@@ -131,6 +157,11 @@ mod tests {
     #[test]
     pub fn cargo_toml_is_correct() {
         let package = PackageMeta { name: "foo".into(), version: "0.1.1".into() };
+        let shared = LinkedPackage { package: "shared".into(), source: PackageSource::Path("deps/shared".into()) };
+        let base = LinkedPackage {
+            package: "acme-base".into(),
+            source: PackageSource::Git { url: "https://example.com/base".into(), rev: "abc123".into() },
+        };
         let args = CargoTomlArgs {
             package: &package,
             rust_version: "1.85.0",
@@ -139,6 +170,7 @@ mod tests {
             needs_std: true,
             needs_big_array: true,
             encodings: &[("comline-runtime", None), ("bar-envelope", Some("2"))],
+            linked: &[("shared", &shared), ("base", &base)],
         };
 
         pretty_assertions::assert_eq!(
@@ -161,6 +193,8 @@ mod tests {
                 serde-big-array = "0.5"
                 comline-runtime = {{ git = "{RUNTIME_GIT}", rev = "{RUNTIME_REV}", features = ["async"] }}
                 comline_std = {{ git = "{STD_GIT}", rev = "{STD_REV}" }}
+                shared = {{ path = "deps/shared" }}
+                base = {{ package = "acme-base", git = "https://example.com/base", rev = "abc123" }}
                 bar-envelope = "2"
             "#}
         );

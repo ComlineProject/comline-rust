@@ -13,7 +13,7 @@ use crate::genco::encodings::Encoding;
 //
 use comline_codegen::collisions::Derived;
 use comline_codegen::naming::{pascal, screaming_snake};
-use comline_codegen::{connections, GenerateRequest};
+use comline_codegen::{connections, GenerateRequest, Mode};
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
 use comline_core::schema::ir::frozen::unit_items;
 
@@ -72,7 +72,8 @@ pub fn derived_names(req: &GenerateRequest, units: &[FrozenUnit]) -> Vec<Derived
         }
     }
 
-    if any_protocol {
+    // A `lib` crate's every module has one, for a package linking it to check.
+    if any_protocol || req.mode == Mode::Lib {
         derived.push(Derived::new("IR_HASH", "the schema's IR hash constant"));
     }
     if any_connection {

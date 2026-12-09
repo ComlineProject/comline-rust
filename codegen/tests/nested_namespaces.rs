@@ -32,6 +32,7 @@ fn request(mode: Mode) -> GenerateRequest {
         facts: None,
         dependencies: vec![],
         provenance: Default::default(),
+        linked: Default::default(),
     };
     assert!(facts::needed_in(&req), "the fixture's protocol needs facts");
     req.facts = Some(comline_conformance::facts_for(&req.schemas, "comline.packed@1"));

@@ -86,6 +86,11 @@
       "title": "`external_std`"
     },
     {
+      "description": "`[generate] dependencies = \"link\"`: each dependency referenced as its own package, not inlined",
+      "id": "linked-dependencies",
+      "title": "linked dependencies"
+    },
+    {
       "description": "`[generate] validate_on_decode`: decoding runs the checks",
       "id": "validate-on-decode",
       "title": "`validate_on_decode`"
@@ -161,7 +166,8 @@
             "validators_on_decode",
             "lockstep",
             "bounds",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "since": null,
           "state": "supported",
@@ -372,7 +378,8 @@
             "validators_on_decode",
             "dependency_protocol",
             "dependency_and_own_protocols",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "since": null,
           "state": "supported",
@@ -391,7 +398,17 @@
           "note": null,
           "proven_by": [
             "nested_namespace",
-            "external_std"
+            "external_std",
+            "linked_dependency"
+          ],
+          "since": null,
+          "state": "supported",
+          "tracking": null
+        },
+        "linked-dependencies": {
+          "note": null,
+          "proven_by": [
+            "linked_dependency"
           ],
           "since": null,
           "state": "supported",
@@ -408,7 +425,8 @@
             "dependency_and_own_protocols",
             "nested_protocol",
             "connections_subset",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "since": null,
           "state": "supported",
@@ -424,7 +442,8 @@
             "validators",
             "validators_on_decode",
             "bounds",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "since": null,
           "state": "supported",
@@ -480,7 +499,8 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "dependency_imports"
+            "dependency_imports",
+            "linked_dependency"
           ],
           "since": null,
           "state": "supported",
