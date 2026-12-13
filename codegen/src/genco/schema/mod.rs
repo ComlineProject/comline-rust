@@ -194,6 +194,19 @@ fn render_link_checks(fcx: &FileContext) -> rust::Tokens {
     let req = fcx.ctx.req;
     let mut tokens = rust::Tokens::new();
     for dependency in &fcx.needs.borrow().linked {
+        // Generated the way this package expects: the same options, with the
+        // wire its own protocols use (generation#180).
+        let expected = crate::GENERATOR.fingerprint(req).for_linked(req, dependency);
+        let message = format!(
+            "`{dependency}` was generated differently from this package (another generator release, or other options): generate them alike"
+        );
+        quote_in! { tokens =>
+            const _: () = assert!(
+                $(format!("::{}", crate::ident::ident(dependency)))::GENERATION_FINGERPRINT == $(expected.hex()),
+                $(quoted(message)),
+            );
+        }
+        tokens.push();
         for (namespace, units) in &req.schemas {
             let Some(linked) = linking::linked_namespace(req, namespace) else { continue };
             if linked.name != dependency {

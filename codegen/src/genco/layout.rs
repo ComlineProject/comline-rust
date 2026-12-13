@@ -114,6 +114,15 @@ pub fn lib(
         root.contents.push_str(&body);
     }
 
+    // How the crate was generated, which a crate linking it checks.
+    root.contents.push_str(&format!(
+        "\n/// How this crate was generated: the generator, its API revision and the\n\
+         /// options that shape its types. A crate linking this one checks it, beside\n\
+         /// each schema's `IR_HASH`.\n\
+         pub const GENERATION_FINGERPRINT: u64 = {};\n",
+        crate::GENERATOR.fingerprint(ctx.req).hex()
+    ));
+
     Ok(files)
 }
 

@@ -3,3 +3,8 @@
 //! This package declares no protocols: it holds types, so there is nothing to serve or dial.
 
 pub mod api;
+
+/// How this crate was generated: the generator, its API revision and the
+/// options that shape its types. A crate linking this one checks it, beside
+/// each schema's `IR_HASH`.
+pub const GENERATION_FINGERPRINT: u64 = 0x8bc935ff616a1157;
