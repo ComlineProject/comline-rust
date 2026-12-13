@@ -1210,6 +1210,7 @@ fn linked_req(base: GenerateRequest, name: Option<&str>) -> GenerateRequest {
         let package = comline_codegen::LinkedPackage {
             package: "shared-types".into(),
             source: comline_codegen::PackageSource::Path("deps/shared-types".into()),
+            alias: None,
         };
         (name.to_string(), package)
     });
@@ -1266,6 +1267,23 @@ fn a_linked_dependency_is_noted_in_code_mode() {
         "code mode has no manifest to add the dependency to - it should say so: {main_rs}"
     );
     assert!(main_rs.contains("pub at: ::shared::geo::Point,"), "got: {main_rs}");
+}
+
+/// A second copy of a dependency, for an older version of the package
+/// (cli#192), is called by its alias: in the code, its checks and the note.
+#[test]
+fn a_linked_dependency_with_an_alias_is_called_by_it() {
+    let mut req = linked_req(code_req(&[]), Some("shared"));
+    req.linked.get_mut("shared").unwrap().alias = Some("shared_4b18f385".into());
+    let files = generate_rust(&req).unwrap();
+    let main_rs = &files.iter().find(|f| f.path.to_str().unwrap() == "main.rs").unwrap().contents;
+    assert!(main_rs.contains("pub at: ::shared_4b18f385::geo::Point,"), "got: {main_rs}");
+    assert!(main_rs.contains("::shared_4b18f385::geo::IR_HASH =="), "got: {main_rs}");
+    assert!(
+        main_rs.contains(r#"// shared_4b18f385 = { package = "shared-types", path = "deps/shared-types" }"#),
+        "got: {main_rs}"
+    );
+    assert!(!main_rs.contains("::shared::"), "got: {main_rs}");
 }
 
 #[test]

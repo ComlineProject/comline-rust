@@ -188,6 +188,7 @@ fn dependency_notes(ctx: &Context, namespace: &str, needs: &Needs) -> String {
     }
 
     for (name, package) in linked_crates(ctx, needs) {
+        let name = package.code_name(name);
         notes.push_str(&format!(
             "// This file references `{name}`, a linked dependency - add it to your Cargo.toml:\n\
              // {name} = {}\n",
