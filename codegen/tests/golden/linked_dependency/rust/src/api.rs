@@ -18,6 +18,10 @@ pub struct Marker {
 }
 
 const _: () = assert!(
+    ::localdeps::GENERATION_FINGERPRINT == 0x8bc935ff616a1157,
+    "`localdeps` was generated differently from this package (another generator release, or other options): generate them alike",
+);
+const _: () = assert!(
     ::localdeps::geo::IR_HASH == 0x084860760f13c413,
     "`localdeps` was generated from another version of its schema `geo`: generate it again",
 );

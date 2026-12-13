@@ -105,14 +105,43 @@ pub fn generate_rust(req: &comline_codegen::GenerateRequest) -> eyre::Result<Vec
     genco::generate(req)
 }
 
+/// What this generator bumps when its output for the same request changes
+/// shape, so crates it generated before can't be linked as if they matched
+/// (generation#180). A release that leaves the output alone keeps it.
+pub const API_REVISION: u32 = 1;
+
+/// The parts of its generation fingerprint beyond the request's options:
+/// the `comline-runtime` revision a crate it generates depends on, and the
+/// `comline_std` one when it references std there (`external_std`). Two
+/// crates pinning different ones would put two copies of each in one build,
+/// whose types don't match (comline-rust#168).
+///
+/// `comline_std` itself is generated without `external_std`, so its own
+/// fingerprint doesn't name the revision that holds it.
+fn parts(req: &comline_codegen::GenerateRequest) -> std::collections::BTreeMap<String, String> {
+    let mut parts = std::collections::BTreeMap::from([(
+        "comline-runtime".to_string(),
+        deps_pin::RUNTIME_REV.to_string(),
+    )]);
+    if req.external_std {
+        parts.insert("comline_std".to_string(), deps_pin::STD_REV.to_string());
+    }
+    parts
+}
+
+/// The Rust generator, as it registers.
+pub const GENERATOR: Generator = Generator {
+    language: "rust",
+    ext: "rs",
+    generate: generate_rust,
+    support: SUPPORT,
+    versions: VERSIONS,
+    docs: DOCS,
+    api_revision: API_REVISION,
+    parts,
+};
+
 /// Contribute the Rust generator to a CLI's [`Registry`](comline_codegen::Registry).
 pub fn register(registry: &mut comline_codegen::Registry) {
-    registry.register(Generator {
-        language: "rust",
-        ext: "rs",
-        generate: generate_rust,
-        support: SUPPORT,
-        versions: VERSIONS,
-        docs: DOCS,
-    });
+    registry.register(GENERATOR);
 }
