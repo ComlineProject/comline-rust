@@ -7,8 +7,8 @@ publish = false
 [dependencies]
 # Same rev `codegen` pins, so this tool and the generator it drives agree on
 # one `comline-core` - see codegen/Cargo.toml's own comment.
-comline-core = { git = "https://github.com/ComlineProject/core", rev = "bce5f3af11664e1869821ee0bac7c447b0d7fa3e" }
-comline-codegen = { git = "https://github.com/ComlineProject/generation", rev = "6034b5c602740f9187cb6451735edbb8149ea058" }
+comline-core = { git = "https://github.com/ComlineProject/core", rev = "fc02d16353bb097ff598d39076a02acee9707741" }
+comline-codegen = { git = "https://github.com/ComlineProject/generation", rev = "07ebf2b5a3b9c0c934ea0312ce598965edc76563" }
 comline-codegen-rust = { path = "../codegen" }
 
 eyre = "0.6.8"
