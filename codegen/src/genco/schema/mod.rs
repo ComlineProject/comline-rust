@@ -194,6 +194,8 @@ fn render_link_checks(fcx: &FileContext) -> rust::Tokens {
     let req = fcx.ctx.req;
     let mut tokens = rust::Tokens::new();
     for dependency in &fcx.needs.borrow().linked {
+        // What the code calls the dependency's crate.
+        let code = req.linked.get(dependency).map_or(dependency.as_str(), |p| p.code_name(dependency));
         // Generated the way this package expects: the same options, with the
         // wire its own protocols use (generation#180).
         let expected = crate::GENERATOR.fingerprint(req).for_linked(req, dependency);
@@ -202,7 +204,7 @@ fn render_link_checks(fcx: &FileContext) -> rust::Tokens {
         );
         quote_in! { tokens =>
             const _: () = assert!(
-                $(format!("::{}", crate::ident::ident(dependency)))::GENERATION_FINGERPRINT == $(expected.hex()),
+                $(format!("::{}", crate::ident::ident(code)))::GENERATION_FINGERPRINT == $(expected.hex()),
                 $(quoted(message)),
             );
         }
@@ -219,7 +221,7 @@ fn render_link_checks(fcx: &FileContext) -> rust::Tokens {
             );
             quote_in! { tokens =>
                 const _: () = assert!(
-                    $(imports::linked_module(dependency, &linked.namespace))::IR_HASH == $hash,
+                    $(imports::linked_module(code, &linked.namespace))::IR_HASH == $hash,
                     $(quoted(message)),
                 );
             }

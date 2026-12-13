@@ -51,17 +51,18 @@ pub fn run(req: &GenerateRequest) -> Result<()> {
     }
 
     // A linked dependency's crate is named in the code by the dependency's
-    // name, at the root of every path (`::shared::..`): one named like a
-    // crate the output depends on already would be that crate instead.
+    // name, or its alias, at the root of every path (`::shared::..`): one
+    // named like a crate the output depends on already would be that crate
+    // instead.
     let taken: Vec<String> = ["core", "alloc", "std", "serde", "serde_big_array", "comline_runtime", "comline_std"]
         .into_iter()
         .map(str::to_string)
         .chain(req.wire.values().filter_map(|m| m.package.as_deref()).map(|p| p.replace('-', "_")))
         .collect();
     let clashing: Vec<&str> = req.linked
-        .keys()
+        .iter()
+        .map(|(name, package)| package.code_name(name))
         .filter(|name| taken.contains(&ident(name)))
-        .map(String::as_str)
         .collect();
     if !clashing.is_empty() {
         eyre::bail!(

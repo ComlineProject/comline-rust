@@ -235,12 +235,13 @@ fn same_namespace(a: &str, b: &str) -> bool {
 /// `std` under `external_std`, which is `comline_std::<rest>::<name>` (its
 /// leading `std` segment stripped, `comline_std` being its own crate root),
 /// and a linked dependency's, which is `::<dependency>::<rest>::<name>`
-/// (the same, in the dependency's own crate; the leading `::` so no module
-/// of the package's own can stand in for it).
+/// (the same, in the dependency's own crate, called by its alias when it has
+/// one; the leading `::` so no module of the package's own can stand in for
+/// it).
 fn origin_path(req: &GenerateRequest, origin: &Origin) -> String {
     let Origin { namespace, declared } = origin;
     if let Some(linked) = linking::linked_namespace(req, namespace) {
-        return format!("{}::{}", linked_module(linked.name, &linked.namespace), ident(declared));
+        return format!("{}::{}", linked_module(linked.code_name(), &linked.namespace), ident(declared));
     }
     if req.external_std && is_std_namespace(namespace) {
         let prefix = match namespace.strip_prefix("std/") {
@@ -267,7 +268,10 @@ pub fn linked_module(dependency: &str, namespace: &str) -> String {
 /// is in, by the name the package gives it.
 pub fn linked_dependency_of<'r>(req: &'r GenerateRequest, path: &str) -> Option<&'r str> {
     let first = path.strip_prefix("::")?.split("::").next()?;
-    req.linked.keys().find(|name| ident(name) == first).map(String::as_str)
+    req.linked
+        .iter()
+        .find(|(name, package)| ident(package.code_name(name)) == first)
+        .map(|(name, _)| name.as_str())
 }
 
 

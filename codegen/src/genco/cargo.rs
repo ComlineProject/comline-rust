@@ -36,7 +36,7 @@ pub struct CargoTomlArgs<'a> {
     pub encodings: &'a [(&'a str, Option<&'a str>)],
 
     /// Each linked dependency the code names a type of, by the name the
-    /// package gives it, which the code calls its crate by.
+    /// package gives it; the code calls its crate by that, or its alias.
     pub linked: &'a [(&'a str, &'a LinkedPackage)],
 }
 
@@ -94,6 +94,7 @@ fn render_dependencies(args: &CargoTomlArgs) -> Table {
     }
 
     for (name, package) in args.linked {
+        let name = package.code_name(name);
         deps.insert(name, linked_entry(name, package));
     }
 
@@ -157,10 +158,11 @@ mod tests {
     #[test]
     pub fn cargo_toml_is_correct() {
         let package = PackageMeta { name: "foo".into(), version: "0.1.1".into() };
-        let shared = LinkedPackage { package: "shared".into(), source: PackageSource::Path("deps/shared".into()) };
+        let shared = LinkedPackage { package: "shared".into(), source: PackageSource::Path("deps/shared".into()), alias: None };
         let base = LinkedPackage {
             package: "acme-base".into(),
             source: PackageSource::Git { url: "https://example.com/base".into(), rev: "abc123".into() },
+            alias: None,
         };
         let args = CargoTomlArgs {
             package: &package,

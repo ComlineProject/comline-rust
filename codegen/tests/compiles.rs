@@ -543,6 +543,7 @@ fn a_generated_crate_linking_its_dependencys_crate_builds() {
             comline_codegen::LinkedPackage {
                 package: "localdeps".into(),
                 source: comline_codegen::PackageSource::Path("deps/localdeps".into()),
+                alias: None,
             },
         )]
         .into(),
