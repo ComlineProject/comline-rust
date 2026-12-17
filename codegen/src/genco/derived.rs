@@ -2,7 +2,8 @@
 //!
 //! For each protocol it adds a dispatcher, a client or sender, an error
 //! union and one params struct per function. Each file also gets a few
-//! constants (`IR_HASH`, `CONNECTION_IR_HASH`, and `Format` when it's used).
+//! constants (`IR_HASH`, `CONNECTION_IR_HASH`, and `Format` when it's used),
+//! and the `__`-prefixed helpers of bounds and validation.
 //! A schema could declare one of these names itself, so they're listed here
 //! and [`checks`](crate::genco::checks) refuses a collision before anything
 //! is rendered.
@@ -13,7 +14,9 @@ use crate::genco::encodings::Encoding;
 //
 use comline_codegen::collisions::Derived;
 use comline_codegen::naming::{pascal, screaming_snake};
+use comline_codegen::validation::ValidateOnDecode;
 use comline_codegen::{connections, GenerateRequest, Mode};
+use comline_core::schema::ir::frozen::types::TypeRef;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
 use comline_core::schema::ir::frozen::unit_items;
 
@@ -26,11 +29,38 @@ pub fn derived_names(req: &GenerateRequest, units: &[FrozenUnit]) -> Vec<Derived
     let mut any_protocol = false;
     let mut any_connection = false;
     let mut any_formatted = false;
+    let mut any_bounded = false;
+    let decode_checks = req.validate_on_decode != ValidateOnDecode::Off;
 
     for unit in units {
+        // The bounds and validation helpers, prefixed `__` but still names a
+        // schema could declare. Whether a bound or a check needs one is only
+        // known while rendering, so each is listed wherever it may appear:
+        // adding a bound never makes a name that was fine clash.
+        match unit {
+            FrozenUnit::Struct(unit_items::Struct { name, parameters, .. }) => {
+                any_bounded = true;
+                // A depth-limited struct decodes through its depth count,
+                // never a shadow type.
+                if comline_codegen::bounds::max_depth(parameters).is_some() {
+                    derived.push(Derived::new(format!("__{name}Depth"), format!("struct `{name}`'s depth count")));
+                } else if decode_checks {
+                    derived.push(Derived::new(format!("__{name}Unchecked"), format!("struct `{name}`'s unchecked shadow")));
+                }
+            },
+            FrozenUnit::Error(unit_items::Error { name, imported_from: None, .. }) => {
+                any_bounded = true;
+                if decode_checks {
+                    derived.push(Derived::new(format!("__{name}Unchecked"), format!("error `{name}`'s unchecked shadow")));
+                }
+            },
+            _ => {},
+        }
+
         let FrozenUnit::Protocol(unit_items::Protocol { name: proto, functions, parameters, .. }) = unit else {
             continue;
         };
+        any_bounded = true;
         any_protocol = true;
 
         let connection = connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters);
@@ -66,6 +96,9 @@ pub fn derived_names(req: &GenerateRequest, units: &[FrozenUnit]) -> Vec<Derived
             if _return.is_some() {
                 derived.push(Derived::new(format!("{proto}{}Error", pascal(name)), format!("{from}'s error type")));
             }
+            if !matches!(_return, None | Some(TypeRef::Unit)) {
+                derived.push(Derived::new(format!("__{proto}{}Return", pascal(name)), format!("{from}'s bounded return")));
+            }
             if !arguments.is_empty() {
                 derived.push(Derived::new(format!("{proto}{}Params", pascal(name)), format!("{from}'s params struct")));
             }
@@ -81,6 +114,9 @@ pub fn derived_names(req: &GenerateRequest, units: &[FrozenUnit]) -> Vec<Derived
     }
     if any_formatted {
         derived.push(Derived::new("Format", "the package's wire format type"));
+    }
+    if any_bounded {
+        derived.push(Derived::new("__comline_bounds", "the file's bounds helpers module"));
     }
 
     derived

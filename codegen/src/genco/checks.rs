@@ -106,6 +106,24 @@ mod tests {
     }
 
     #[test]
+    fn a_helper_name_of_bounds_or_validation_is_refused_when_the_schema_declares_it() {
+        let cases = [
+            ("@max_depth = 4\nstruct Node { children: Node[] }\n\nstruct __NodeDepth { x: u8 }\n", "__NodeDepth"),
+            ("struct Point { x: u8 }\n\nstruct __PointUnchecked { x: u8 }\n", "__PointUnchecked"),
+            ("struct __comline_bounds { x: u8 }\n", "__comline_bounds"),
+            (
+                "struct __GatewayNameReturn { x: u8 }\n\nprotocol Gateway {\n    function name() -> char[max 8];\n}\n",
+                "__GatewayNameReturn",
+            ),
+        ];
+        for (source, name) in cases {
+            let units = IncrementalInterpreter::from_source(source);
+            let error = run(&test_request(vec![("api".into(), units)])).unwrap_err().to_string();
+            assert!(error.contains(name), "{name}: {error}");
+        }
+    }
+
+    #[test]
     fn an_import_of_no_schema_in_the_request_is_refused() {
         use comline_core::schema::ir::frozen::unit::FrozenUnit;
         use comline_core::schema::ir::frozen::unit_items;
