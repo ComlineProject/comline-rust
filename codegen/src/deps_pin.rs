@@ -5,9 +5,10 @@
 /// by git rev (no crates.io yet); see design/runtime-repo-structure.md.
 pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 
-/// The first with `comline.call@3` and `comline.handshake@2`, core's
-/// defaults, and with `handshake::per_protocol`, which per-protocol
-/// connections build their handshake through (runtime#138, until it lands).
+/// The first with `ConnectionOptions` (runtime#139), which async `accept` /
+/// `connect` take. It also has `comline.call@3` and `comline.handshake@2`,
+/// core's defaults, and `handshake::per_protocol`, which per-protocol
+/// connections build their handshake through (runtime#138).
 pub const RUNTIME_REV: &str = "3d0c1b3c038272c4cec9919a51f704ff9557f087";
 
 
