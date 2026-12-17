@@ -3,7 +3,7 @@ use crate::genco::{bounds, context::FileContext, ident::serde_rename, types::ren
 use crate::ident::ident;
 
 //
-use comline_core::schema::ir::frozen::{types::TypeRef, unit::FrozenUnit};
+use comline_core::schema::ir::frozen::{types::{PrimitiveType, TypeRef}, unit::FrozenUnit};
 use comline_core::schema::ir::frozen::unit_items;
 
 //
@@ -48,7 +48,12 @@ pub fn render_fields(fcx: &FileContext, fields: &[FrozenUnit], serde: bool) -> R
 }
 
 
-/// A fixed array longer than the 32 elements serde's derive covers.
+/// A fixed array longer than the 32 elements serde's derive covers. A
+/// `char[N]` isn't one: it's a `String`, checked by its bound's own `with`.
 fn is_big_array(ty: &TypeRef) -> bool {
-    matches!(ty, TypeRef::Array { length: Some(n), .. } if *n > 32)
+    matches!(
+        ty,
+        TypeRef::Array { element, length: Some(n), .. }
+            if *n > 32 && **element != TypeRef::Primitive(PrimitiveType::Char)
+    )
 }
