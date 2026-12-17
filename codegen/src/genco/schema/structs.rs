@@ -124,6 +124,41 @@ mod tests {
         assert!(fcx.needs.borrow().big_array);
     }
 
+    /// A `char[N]` over 32 is a `String` with an exact length, so it goes
+    /// through its bound's `with` alone, not `serde_big_array` as well
+    /// (comline-rust#187).
+    #[test]
+    fn a_long_exact_string_isnt_a_big_array() {
+        let item = Struct {
+            docstring: None,
+            parameters: vec![],
+            name: "Article".into(),
+            fields: vec![field(
+                "title",
+                TypeRef::Array { element: Box::new(TypeRef::Primitive(PrimitiveType::Char)), length: Some(64), max: None },
+                false,
+            )],
+            span: (0, 0),
+        };
+        let req = test_request(vec![("test".into(), vec![FrozenUnit::Struct(item.clone())])]);
+        let ctx = Context::new(&req).unwrap();
+        let fcx = FileContext::new(&ctx, "test", &req.schemas[0].1);
+
+        pretty_assertions::assert_eq!(
+            render_struct(&fcx, &item).unwrap().to_file_string().unwrap(),
+            indoc! {r#"
+                use serde::{Deserialize, Serialize};
+
+                #[derive(Debug, Clone, Serialize, Deserialize)]
+                pub struct Article {
+                    #[serde(with = "__comline_bounds::chars_64")]
+                    pub title: String,
+                }
+            "#}
+        );
+        assert!(!fcx.needs.borrow().big_array);
+    }
+
     #[test]
     fn a_depth_limited_struct_runs_its_checks_when_decoded() {
         use comline_codegen::validation::ValidateOnDecode;
