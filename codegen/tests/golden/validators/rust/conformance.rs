@@ -266,7 +266,8 @@ impl<S: Social> SocialDispatcher<S> {
     ///
     /// Fails with `RuntimeError::Unavailable` when the connection's handshake
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
-    /// or the peer refused it. A connection that didn't negotiate accepts it.
+    /// or the peer refused it, as the error's `cause` says. A connection that didn't
+    /// negotiate accepts it.
     pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,

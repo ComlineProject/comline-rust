@@ -105,7 +105,8 @@ impl<S: Chat> ChatDispatcher<S> {
     ///
     /// Fails with `RuntimeError::Unavailable` when the connection's handshake
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
-    /// or the peer refused it. A connection that didn't negotiate accepts it.
+    /// or the peer refused it, as the error's `cause` says. A connection that didn't
+    /// negotiate accepts it.
     pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
@@ -131,7 +132,7 @@ impl<'p, P: Peer> ChatSender<'p, P> {
     }
 
     pub fn send(&mut self, n: u32) -> Result<u32, CallError<ChatSendError>> {
-        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 1, "conformance::Chat", "send")?;
+        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 1)?;
         let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(1, "send"), &ChatSendParams { n })?;
         match reply {
             Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
@@ -141,7 +142,7 @@ impl<'p, P: Peer> ChatSender<'p, P> {
     }
 
     pub fn leave(&mut self) -> Result<(), RuntimeError> {
-        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0, "conformance::Chat", "leave")?;
+        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0)?;
         self.0.notify(Self::PROTOCOL, Call::new(0, "leave"), &())
     }
 }
@@ -230,7 +231,8 @@ impl<S: Events> EventsDispatcher<S> {
     ///
     /// Fails with `RuntimeError::Unavailable` when the connection's handshake
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
-    /// or the peer refused it. A connection that didn't negotiate accepts it.
+    /// or the peer refused it, as the error's `cause` says. A connection that didn't
+    /// negotiate accepts it.
     pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
@@ -256,7 +258,7 @@ impl<'p, P: Peer> EventsSender<'p, P> {
     }
 
     pub fn shown(&mut self, n: u32) -> Result<bool, CallError<EventsShownError>> {
-        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0, "conformance::Events", "shown")?;
+        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0)?;
         let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(0, "shown"), &EventsShownParams { n })?;
         match reply {
             Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),

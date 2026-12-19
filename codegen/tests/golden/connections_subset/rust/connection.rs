@@ -12,7 +12,7 @@
 //!
 //! [`Connection<T>`](Connection) names the connection over a transport `T`, written `Connection<Tcp>`; [`Format`] is the package's wire format.
 
-use comline_runtime::contract::{Peer, Reason, RuntimeError};
+use comline_runtime::contract::{Peer, RuntimeError};
 use comline_runtime::handshake::per_protocol;
 use comline_runtime::transport::Transport;
 
@@ -107,33 +107,7 @@ fn protocol_path(number: u16) -> &'static str {
 #[derive(Debug, Clone)]
 pub struct Negotiation {
     pub negotiated: per_protocol::Negotiated,
-    /// The last call that wasn't made because the peer can't take it.
-    pub unavailable: Option<Unavailable>,
 }
-
-/// A call that wasn't sent because the peer can't take it: which, and why.
-/// The call itself fails with `RuntimeError::Unavailable`, which carries no
-/// detail; [`unavailable`] gives this.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Unavailable {
-    /// `namespace::Protocol`.
-    pub protocol: &'static str,
-    pub function: &'static str,
-    /// Why the peer refused the protocol, or `None` when the peer lacks the
-    /// function.
-    pub refused: Option<Reason>,
-}
-
-impl ::core::fmt::Display for Unavailable {
-    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-        match self.refused {
-            Some(reason) => write!(f, "`{}.{}` wasn't called: the connection refused protocol `{}` ({reason})", self.protocol, self.function, self.protocol),
-            None => write!(f, "`{}.{}` wasn't called: the peer lacks it", self.protocol, self.function),
-        }
-    }
-}
-
-impl ::core::error::Error for Unavailable {}
 
 /// What the connection's `comline.handshake@2` handshake agreed, if `accept` / `connect`
 /// opened it.
@@ -152,34 +126,16 @@ pub fn warnings<P: Peer>(peer: &mut P) -> Vec<&'static str> {
     }
 }
 
-/// The last call on this connection that failed with `Unavailable`: which
-/// function, and why.
-pub fn unavailable<P: Peer>(peer: &mut P) -> Option<Unavailable> {
-    let extensions = peer.extensions();
-    extensions.get::<Negotiation>().and_then(|n| n.unavailable)
-}
-
 /// Whether `function` of `protocol` may be called: what each sender runs
 /// before it writes a request. A connection opened some other way than
 /// `accept` / `connect` has nothing to check against, and every call goes.
 #[doc(hidden)]
-pub fn check_call<P: Peer>(peer: &mut P, protocol: u16, function: u16, path: &'static str, name: &'static str) -> Result<(), RuntimeError> {
+pub fn check_call<P: Peer>(peer: &mut P, protocol: u16, function: u16) -> Result<(), RuntimeError> {
     let extensions = peer.extensions();
-    let Some(n) = extensions.get_mut::<Negotiation>() else {
+    let Some(n) = extensions.get::<Negotiation>() else {
         return Ok(());
     };
-    let error = match n.negotiated.check_call(protocol, function) {
-        Ok(()) => return Ok(()),
-        Err(error) => error,
-    };
-    let refused = n.negotiated.protocols.iter().find(|p| p.number == protocol).and_then(|p| match p.state {
-        per_protocol::ProtocolState::Refused { reason } => Some(reason),
-        _ => None,
-    });
-    // A protocol this end doesn't have isn't refused by the peer: it's unknown.
-    let refused = refused.or_else(|| (!n.negotiated.protocols.iter().any(|p| p.number == protocol)).then_some(Reason::UnknownProtocol));
-    n.unavailable = Some(Unavailable { protocol: path, function: name, refused });
-    Err(error)
+    n.negotiated.check_call(protocol, function)
 }
 
 /// A protocol left out of [`Services`] or [`ClientServices`]: it isn't provided,
@@ -410,7 +366,7 @@ impl<Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts> Cl
 pub fn accept<T: Transport, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(transport: T, services: Services<Chat, Admin>) -> Result<Connection<T>, RuntimeError> {
     let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_EVENTS, P_CONFORMANCE_ADMIN_ALERTS])?;
     let mut conn = comline_runtime::connection::Connection::accept_with(transport, Format::default(), comline_runtime::contract::Call3Envelope, &mut handshake, CONNECTION_IR_HASH)?;
-    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")), unavailable: None });
+    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")) });
     services.provide_on(&mut conn)?;
     Ok(conn)
 }
@@ -426,7 +382,7 @@ pub fn serve<T: Transport, Chat: ProvideConformanceChat, Admin: ProvideConforman
 pub fn connect<T: Transport, Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts>(transport: T, services: ClientServices<Events, Alerts>) -> Result<Connection<T>, RuntimeError> {
     let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_CHAT, P_CONFORMANCE_ADMIN_ADMIN])?;
     let mut conn = comline_runtime::connection::Connection::connect_with(transport, Format::default(), comline_runtime::contract::Call3Envelope, &mut handshake, CONNECTION_IR_HASH)?;
-    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")), unavailable: None });
+    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")) });
     services.provide_on(&mut conn)?;
     Ok(conn)
 }

@@ -93,7 +93,7 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
         .to_vec();
     if shape.negotiates {
         reserved.extend(
-            [shape.peer_name(), "Reason", "Handshake", "per_protocol", "Negotiation", "Unavailable"].map(String::from),
+            [shape.peer_name(), "Handshake", "per_protocol", "Negotiation"].map(String::from),
         );
     }
     if shape.typed {
@@ -350,7 +350,7 @@ fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens 
     if shape.asynchronous {
         docs.push(format!(
             "- Serve with [`serve`]`({serve_args}).await`, which runs until the peer leaves. [`accept`] hands the \
-             connection back first, not yet running: take its `handle()` to call the client, then `run().await` it."
+             connection back first, not yet running: take its `weak_handle()` to call the client, then `run().await` it."
         ));
         docs.push(format!("- Dial with [`connect`]`({connect_args}).await`, then `run().await` the connection it returns."));
         docs.push(
@@ -388,17 +388,27 @@ fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens 
         }
     ));
 
-    let call = |p: &connections::Provided| -> Option<String> {
+    // Async, the dialling side calls through a handle it keeps, which owns the
+    // connection: dropping the last one ends it. The accepting side calls
+    // through a weak handle, so calling the client doesn't keep it up.
+    let call = |p: &connections::Provided, handle: &str| -> Option<String> {
         let function = first_function(&ctx.req.schemas, &p.namespace, &p.name)?;
         Some(match shape.asynchronous {
-            true => format!("`{}AsyncSender::new(&conn.handle()).{function}(..).await`", p.name),
+            true => format!("`{}AsyncSender::new(&{handle}).{function}(..).await`", p.name),
             false => format!("`{}Sender::new(&mut conn).{function}(..)`", p.name),
         })
     };
-    if let Some(example) = server.first().and_then(call) {
-        docs.push(format!("- Call the server from the dialling side: {example}."));
+    if let Some(example) = server.first().and_then(|p| call(p, "handle")) {
+        docs.push(match shape.asynchronous {
+            true => format!(
+                "- Call the server from the dialling side through a handle kept for as long as the connection \
+                 should stay up, `let handle = conn.handle();`: {example}. Dropping the last handle ends the \
+                 connection."
+            ),
+            false => format!("- Call the server from the dialling side: {example}."),
+        });
     }
-    if let Some(example) = client.first().and_then(call) {
+    if let Some(example) = client.first().and_then(|p| call(p, "conn.weak_handle()")) {
         docs.push(format!(
             "- Call the client from the accepting side, on the connection [`accept`] returns or the peer a handler \
              is given: {example}."

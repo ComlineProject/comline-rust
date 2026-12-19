@@ -101,7 +101,8 @@ impl<S: Chat> ChatDispatcher<S> {
     ///
     /// Fails with `RuntimeError::Unavailable` when the connection's handshake
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
-    /// or the peer refused it. A connection that didn't negotiate accepts it.
+    /// or the peer refused it, as the error's `cause` says. A connection that didn't
+    /// negotiate accepts it.
     pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
@@ -127,7 +128,7 @@ impl<'p, P: Peer> ChatSender<'p, P> {
     }
 
     pub fn greet(&mut self, n: u32) -> Result<u32, CallError<ChatGreetError>> {
-        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0, "api::Chat", "greet")?;
+        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0)?;
         let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(0, "greet"), &ChatGreetParams { n })?;
         match reply {
             Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),

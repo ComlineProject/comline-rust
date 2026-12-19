@@ -31,7 +31,7 @@ pub fn render(package: &Package, shape: &Shape) -> rust::Tokens {
     let accept_docs = match shape.asynchronous {
         true => "Accept a connection over `transport`: run the handshake, then provide\n\
                  every protocol in `services` on it. The connection comes back not yet\n\
-                 running, so the caller can take a `handle()` to call the client with\n\
+                 running, so the caller can take a `weak_handle()` to call the client with\n\
                  before it runs.",
         false => "Accept a connection over `transport`: run the handshake, then provide\n\
                   every protocol in `services` on it. The connection comes back not yet\n\
@@ -133,10 +133,10 @@ fn body(shape: &Shape, side: &Option<Side>, open: &str, called: &[Provided]) -> 
         false => "comline_runtime::handshake::Handshake::agreed",
     };
     let negotiation = quote! {
-        Negotiation { negotiated: $agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")), unavailable: None }
+        Negotiation { negotiated: $agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")) }
     };
     let keep = match shape.asynchronous {
-        true => quote!($(shape.peer())::extensions(&conn.handle()).insert($negotiation);),
+        true => quote!($(shape.peer())::extensions(&conn.weak_handle()).insert($negotiation);),
         false => quote!($(shape.peer())::extensions(&mut conn).insert($negotiation);),
     };
 

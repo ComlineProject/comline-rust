@@ -1886,7 +1886,7 @@ fn a_third_party_handshake_runs_on_an_async_connection() {
 const HELLO_STUB: &str = r##"
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use comline_runtime::contract::RuntimeError;
+use comline_runtime::contract::{HandshakeCause, RuntimeError};
 use comline_runtime::handshake::{Facts, Handshake};
 use comline_runtime::transport::Transport;
 
@@ -1900,7 +1900,7 @@ impl Hello {
         transport.send(b"hello")?;
         let mut buf = Vec::new();
         transport.recv(&mut buf)?;
-        if buf == b"hello" { Ok(()) } else { Err(RuntimeError::Handshake) }
+        if buf == b"hello" { Ok(()) } else { Err(RuntimeError::Handshake { cause: HandshakeCause::Other }) }
     }
 }
 
@@ -1920,6 +1920,7 @@ impl Handshake for Hello {
 /// `Hello` on an async connection: the same exchange over an
 /// `AsyncTransport`, counted the same way.
 const HELLO_ASYNC_STUB: &str = r##"
+use comline_runtime::contract::TransportOp;
 use comline_runtime::transport::AsyncTransport;
 use comline_runtime::handshake::AsyncHandshake;
 use futures_util::{SinkExt, StreamExt};
@@ -1928,8 +1929,8 @@ impl Hello {
     async fn exchange_async<T: AsyncTransport>(transport: &mut T) -> Result<(), RuntimeError> {
         RAN.fetch_add(1, Ordering::SeqCst);
         transport.send(b"hello".to_vec()).await?;
-        let buf = transport.next().await.ok_or(RuntimeError::Transport)??;
-        if buf == b"hello" { Ok(()) } else { Err(RuntimeError::Handshake) }
+        let buf = transport.next().await.ok_or(RuntimeError::closed(TransportOp::Recv))??;
+        if buf == b"hello" { Ok(()) } else { Err(RuntimeError::Handshake { cause: HandshakeCause::Other }) }
     }
 }
 
@@ -2531,7 +2532,7 @@ fn datagram3_and_handshake2_connect_two_versions() {
 const HANDSHAKE2_BEHAVIOUR: &str = r##"
 use std::thread;
 
-use comline_runtime::contract::{CallError, Fault, Peer, Reason, RuntimeError, Side};
+use comline_runtime::contract::{CallError, Fault, Peer, Reason, RuntimeError, Side, UnavailableCause};
 use comline_runtime::transport::duplex;
 
 struct Old;
@@ -2566,10 +2567,10 @@ fn a_newer_client_calls_an_older_server_by_number() {
     assert_eq!(c2_new::chat::ChatSender::new(&mut conn).shout("hey").unwrap(), 103);
 
     let err = c2_new::chat::ChatSender::new(&mut conn).whisper("psst").unwrap_err();
-    assert!(matches!(err, CallError::Runtime(RuntimeError::Unavailable)), "{err:?}");
-    let why = c2_new::unavailable(&mut conn).unwrap();
-    assert_eq!((why.protocol, why.function, why.refused), ("chat::Chat", "whisper", None));
-    assert_eq!(why.to_string(), "`chat::Chat.whisper` wasn't called: the peer lacks it");
+    assert!(
+        matches!(err, CallError::Runtime(RuntimeError::Unavailable { cause: UnavailableCause::PeerLacks })),
+        "{err:?}"
+    );
     assert!(c2_new::warnings(&mut conn).is_empty());
 
     // Still connected after the call that wasn't made.
@@ -2597,7 +2598,7 @@ fn async_datagram3_and_handshake2_connect_two_versions() {
 const ASYNC_HANDSHAKE2_BEHAVIOUR: &str = r##"
 use comline_runtime::connection::AsyncPeer;
 use comline_runtime::transport::async_duplex;
-use comline_runtime::contract::{CallError, Fault, Reason, RuntimeError, Side};
+use comline_runtime::contract::{CallError, Fault, Reason, RuntimeError, Side, UnavailableCause};
 
 struct Old;
 impl c2_old::chat::Chat for Old {
@@ -2631,9 +2632,10 @@ async fn a_newer_client_calls_an_older_server_by_number() {
     assert_eq!(chat.hello("ana").await.unwrap(), 3);
     assert_eq!(chat.shout("hey").await.unwrap(), 103);
     let err = chat.whisper("psst").await.unwrap_err();
-    assert!(matches!(err, CallError::Runtime(RuntimeError::Unavailable)), "{err:?}");
-    let why = c2_new::unavailable(&to_server).unwrap();
-    assert_eq!(why.to_string(), "`chat::Chat.whisper` wasn't called: the peer lacks it");
+    assert!(
+        matches!(err, CallError::Runtime(RuntimeError::Unavailable { cause: UnavailableCause::PeerLacks })),
+        "{err:?}"
+    );
     assert!(c2_new::warnings(&to_server).is_empty());
 
     to_server.close();
@@ -2913,11 +2915,11 @@ fn a_side_provides_a_subset_and_its_hello_lists_that() {
 const SUBSET_BEHAVIOUR: &str = r##"
 use std::thread;
 
-use comline_runtime::contract::{CallError, Fault, Peer, Reason, RuntimeError};
+use comline_runtime::contract::{CallError, Fault, Peer, Reason, RuntimeError, UnavailableCause};
 use comline_runtime::transport::duplex;
 use subsettest::admin::{Admin, AdminSender, Alerts, AlertsSender};
 use subsettest::conformance::{Chat, ChatSendError, ChatSender, Events, EventsShownError};
-use subsettest::{accept, connect, serve, unavailable, Absent, ClientServices, Services};
+use subsettest::{accept, connect, serve, Absent, ClientServices, Services};
 
 struct ChatImpl;
 impl Chat for ChatImpl {
@@ -2952,24 +2954,14 @@ fn a_protocol_left_out_is_not_on_the_connection() {
         let mut conn = accept(b, Services::new().with_chat(ChatImpl)).unwrap();
         // The client left `Alerts` out of what it provides: the call isn't made.
         let err = AlertsSender::new(&mut conn).raised(1).unwrap_err();
-        assert_eq!(err, RuntimeError::Unavailable);
-        let why = unavailable(&mut conn).unwrap();
-        assert_eq!(
-            (why.protocol, why.function, why.refused),
-            ("admin::Alerts", "raised", Some(Reason::UnknownProtocol))
-        );
+        assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::Refused(Reason::UnknownProtocol) });
         conn.serve()
     });
     let mut conn = connect(a, ClientServices::new().with_events(EventsImpl)).unwrap();
     assert_eq!(ChatSender::new(&mut conn).send(4).unwrap(), 5);
     // And the server left `Admin` out of what it provides.
     let err = AdminSender::new(&mut conn).kick(1).unwrap_err();
-    assert_eq!(err, RuntimeError::Unavailable);
-    let why = unavailable(&mut conn).unwrap();
-    assert_eq!(
-        (why.protocol, why.function, why.refused),
-        ("admin::Admin", "kick", Some(Reason::UnknownProtocol))
-    );
+    assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::Refused(Reason::UnknownProtocol) });
     drop(conn);
     let _ = server.join().unwrap();
 }
@@ -2980,7 +2972,7 @@ fn a_side_that_provides_nothing_lists_only_what_it_calls() {
     let server = thread::spawn(move || serve(b, Services::new()));
     let mut conn = connect(a, ClientServices { events: EventsImpl, alerts: AlertsImpl }).unwrap();
     let err = ChatSender::new(&mut conn).send(1).unwrap_err();
-    assert!(matches!(err, CallError::Runtime(RuntimeError::Unavailable)), "{err:?}");
+    assert!(matches!(err, CallError::Runtime(RuntimeError::Unavailable { .. })), "{err:?}");
     drop(conn);
     let _ = server.join().unwrap();
 }
@@ -3027,10 +3019,10 @@ fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
     let mut conn =
         Connection::connect_with(a, Format::default(), Call3Envelope, &mut handshake, CONNECTION_IR_HASH).unwrap();
     let agreed = handshake.negotiated().cloned().unwrap();
-    Peer::extensions(&mut conn).insert(Negotiation { negotiated: agreed, unavailable: None });
+    Peer::extensions(&mut conn).insert(Negotiation { negotiated: agreed });
     assert_eq!(ChatSender::new(&mut conn).send(4).unwrap(), 5);
     let err = AdminSender::new(&mut conn).kick(1).unwrap_err();
-    assert_eq!(err, RuntimeError::Unavailable);
+    assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::NotListed });
     drop(conn);
     let _ = server.join().unwrap();
 }
@@ -3048,11 +3040,11 @@ fn an_async_side_provides_a_subset_and_its_hello_lists_that() {
 
 const ASYNC_SUBSET_BEHAVIOUR: &str = r##"
 use comline_runtime::connection::AsyncPeer;
-use comline_runtime::contract::{CallError, Fault, Reason, RuntimeError};
+use comline_runtime::contract::{CallError, Fault, Reason, RuntimeError, UnavailableCause};
 use comline_runtime::transport::async_duplex;
 use subsettest::admin::{Admin, AdminAsyncSender, Alerts, AlertsAsyncSender};
 use subsettest::conformance::{Chat, ChatAsyncSender, ChatSendError, Events, EventsShownError};
-use subsettest::{accept, connect, serve, unavailable, Absent, ClientServices, Services};
+use subsettest::{accept, connect, serve, Absent, ClientServices, Services};
 
 struct ChatImpl;
 impl Chat for ChatImpl {
@@ -3088,12 +3080,7 @@ async fn a_protocol_left_out_is_not_on_the_connection() {
         let to_client = conn.handle();
         // The client left `Alerts` out of what it provides: the call isn't made.
         let err = AlertsAsyncSender::new(&to_client).raised(1).unwrap_err();
-        assert_eq!(err, RuntimeError::Unavailable);
-        let why = unavailable(&to_client).unwrap();
-        assert_eq!(
-            (why.protocol, why.function, why.refused),
-            ("admin::Alerts", "raised", Some(Reason::UnknownProtocol))
-        );
+        assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::Refused(Reason::UnknownProtocol) });
         conn.run().await
     });
     let client = connect(dialler, ClientServices::new().with_events(EventsImpl), Default::default()).await.unwrap();
@@ -3103,12 +3090,7 @@ async fn a_protocol_left_out_is_not_on_the_connection() {
     assert_eq!(ChatAsyncSender::new(&to_server).send(4).await.unwrap(), 5);
     // And the server left `Admin` out of what it provides.
     let err = AdminAsyncSender::new(&to_server).kick(1).unwrap_err();
-    assert_eq!(err, RuntimeError::Unavailable);
-    let why = unavailable(&to_server).unwrap();
-    assert_eq!(
-        (why.protocol, why.function, why.refused),
-        ("admin::Admin", "kick", Some(Reason::UnknownProtocol))
-    );
+    assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::Refused(Reason::UnknownProtocol) });
 
     to_server.close();
     client.await.unwrap().unwrap();
@@ -3123,7 +3105,7 @@ async fn a_side_that_provides_nothing_lists_only_what_it_calls() {
     let to_server = client.handle();
     let client = tokio::spawn(client.run());
     let err = ChatAsyncSender::new(&to_server).send(1).await.unwrap_err();
-    assert!(matches!(err, CallError::Runtime(RuntimeError::Unavailable)), "{err:?}");
+    assert!(matches!(err, CallError::Runtime(RuntimeError::Unavailable { .. })), "{err:?}");
     to_server.close();
     client.await.unwrap().unwrap();
     let _ = server.await.unwrap();
@@ -3165,7 +3147,7 @@ async fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
     let (dialler, acceptor) = async_duplex();
     let server = tokio::spawn(async move {
         let conn = accept(acceptor, Services { chat: ChatImpl, admin: AdminImpl }, Default::default()).await.unwrap();
-        let agreed = negotiated(&conn.handle()).unwrap();
+        let agreed = negotiated(&conn.weak_handle()).unwrap();
         assert!(agreed.accepts(P_CONFORMANCE_CHAT.number));
         assert!(!agreed.accepts(P_ADMIN_ADMIN.number));
         conn.run().await
@@ -3177,11 +3159,11 @@ async fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
             .unwrap();
     let to_server = client.handle();
     let agreed = handshake.negotiated().cloned().unwrap();
-    AsyncPeer::extensions(&to_server).insert(Negotiation { negotiated: agreed, unavailable: None });
+    AsyncPeer::extensions(&to_server).insert(Negotiation { negotiated: agreed });
     let client = tokio::spawn(client.run());
     assert_eq!(ChatAsyncSender::new(&to_server).send(4).await.unwrap(), 5);
     let err = AdminAsyncSender::new(&to_server).kick(1).unwrap_err();
-    assert_eq!(err, RuntimeError::Unavailable);
+    assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::NotListed });
     to_server.close();
     client.await.unwrap().unwrap();
     let _ = server.await.unwrap();
