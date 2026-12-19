@@ -52,8 +52,8 @@ fn a_nested_protocols_display_path_is_spelled_with_colons_throughout() {
                 .collect();
             let at = format!("{mode:?}, async {async_api}");
 
-            // The Hello's comment and `PROTOCOLS`, which `Unavailable` and
-            // `warnings()` print from, in the package module.
+            // The Hello's comment and `PROTOCOLS`, which `warnings()` prints
+            // from, in the package module.
             assert!(
                 all.contains("`chat::admin::Admin`, line"),
                 "{at}: the Hello's comment\n{all}"
@@ -62,17 +62,15 @@ fn a_nested_protocols_display_path_is_spelled_with_colons_throughout() {
                 all.contains("\"chat::admin::Admin\")]"),
                 "{at}: PROTOCOLS\n{all}"
             );
-            // And what a sender checks each call against, in the schema's own file.
+            // And a sender checks each call, in the schema's own file. It
+            // passes numbers only: the error says why, and the caller knows
+            // which call it made.
             let helper = if async_api {
                 "check_call_async"
             } else {
                 "check_call"
             };
-            assert!(
-                all.contains(&format!("{helper}("))
-                    && all.contains("\"chat::admin::Admin\", \"greet\")?;"),
-                "{at}: {helper}\n{all}"
-            );
+            assert!(all.contains(&format!("{helper}(")), "{at}: {helper}\n{all}");
             // Nowhere the two spellings are mixed.
             assert!(!all.contains("chat/admin::"), "{at}\n{all}");
         }
