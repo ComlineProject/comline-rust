@@ -100,8 +100,14 @@ fn the_package_module_opens_with_what_to_use() {
         "{doc}"
     );
     assert!(doc.contains("`ConnectionOptions::new().timer(..)`"), "{doc}");
+    assert!(doc.contains("`let handle = conn.handle();`"), "{doc}");
     assert!(
-        doc.contains("`ChatAsyncSender::new(&conn.handle()).send(..).await`"),
+        doc.contains("`ChatAsyncSender::new(&handle).send(..).await`"),
+        "{doc}"
+    );
+    assert!(doc.contains("Dropping the last handle ends the connection."), "{doc}");
+    assert!(
+        doc.contains("`EventsAsyncSender::new(&conn.weak_handle()).shown(..).await`"),
         "{doc}"
     );
     assert!(doc.contains("`run().await`"), "{doc}");

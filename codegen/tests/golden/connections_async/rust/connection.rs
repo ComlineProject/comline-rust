@@ -8,7 +8,7 @@
 //! - Dial with [`connect`]`(transport, ClientServices { events: .. }, options).await`, then `run().await` the connection it returns.
 //! - `options` sets the connection up before its handshake: `ConnectionOptions::new().timer(..)` gives the handshake a deadline, `Default::default()` waits as long as the peer takes.
 //! - To provide only some of a side's protocols, start from `Services::new().with_chat(..)` or `ClientServices::new().with_events(..)` and add each with its `with_` method, or write [`Absent`] in the fields left out. The connection then has a dispatcher for those only.
-//! - Call the server from the dialling side: `ChatAsyncSender::new(&conn.weak_handle()).send(..).await`.
+//! - Call the server from the dialling side through a handle kept for as long as the connection should stay up, `let handle = conn.handle();`: `ChatAsyncSender::new(&handle).send(..).await`. Dropping the last handle ends the connection.
 //! - Call the client from the accepting side, on the connection [`accept`] returns or the peer a handler is given: `EventsAsyncSender::new(&conn.weak_handle()).shown(..).await`.
 //!
 //! [`Connection<T>`](Connection) names the connection over a transport `T`, written `Connection<Tcp>`; [`Format`] is the package's wire format.
