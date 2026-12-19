@@ -98,7 +98,8 @@ impl<S: Admin> AdminDispatcher<S> {
     ///
     /// Fails with `RuntimeError::Unavailable` when the connection's handshake
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
-    /// or the peer refused it. A connection that didn't negotiate accepts it.
+    /// or the peer refused it, as the error's `cause` says. A connection that didn't
+    /// negotiate accepts it.
     pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
@@ -124,12 +125,12 @@ impl<'p, P: Peer> AdminSender<'p, P> {
     }
 
     pub fn kick(&mut self, user: u32) -> Result<(), RuntimeError> {
-        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 1, "conformance::admin::Admin", "kick")?;
+        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 1)?;
         self.0.notify(Self::PROTOCOL, Call::new(1, "kick"), &AdminKickParams { user })
     }
 
     pub fn ban(&mut self, user: u32) -> Result<(), RuntimeError> {
-        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0, "conformance::admin::Admin", "ban")?;
+        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0)?;
         self.0.notify(Self::PROTOCOL, Call::new(0, "ban"), &AdminBanParams { user })
     }
 }
@@ -205,7 +206,8 @@ impl<S: Alerts> AlertsDispatcher<S> {
     ///
     /// Fails with `RuntimeError::Unavailable` when the connection's handshake
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
-    /// or the peer refused it. A connection that didn't negotiate accepts it.
+    /// or the peer refused it, as the error's `cause` says. A connection that didn't
+    /// negotiate accepts it.
     pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
         self,
         conn: &mut Connection<T, W, F>,
@@ -231,7 +233,7 @@ impl<'p, P: Peer> AlertsSender<'p, P> {
     }
 
     pub fn raised(&mut self, code: u32) -> Result<(), RuntimeError> {
-        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0, "conformance::admin::Alerts", "raised")?;
+        crate::connection::check_call(&mut *self.0, Self::PROTOCOL, 0)?;
         self.0.notify(Self::PROTOCOL, Call::new(0, "raised"), &AlertsRaisedParams { code })
     }
 }

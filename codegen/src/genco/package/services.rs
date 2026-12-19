@@ -83,7 +83,7 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
         // check against.
         let refused = shape.negotiates.then(|| {
             let agreed = match shape.asynchronous {
-                true => "negotiated(&conn.handle())",
+                true => "negotiated(&conn.weak_handle())",
                 false => "negotiated(&mut *conn)",
             };
             quote! {

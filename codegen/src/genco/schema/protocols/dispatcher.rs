@@ -112,7 +112,8 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
 /// every connection, blocking or async.
 const PROVIDE_ERRORS: &str = "Fails with `RuntimeError::Unavailable` when the connection's handshake\n\
     negotiated its protocols and didn't accept this one: this end didn't list it,\n\
-    or the peer refused it. A connection that didn't negotiate accepts it.";
+    or the peer refused it, as the error's `cause` says. A connection that didn't\n\
+    negotiate accepts it.";
 
 
 /// A blocking protocol's dispatcher on a connection: `<Proto>Dispatcher`,

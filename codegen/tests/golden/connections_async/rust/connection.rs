@@ -4,12 +4,12 @@
 //!
 //! - Implement the trait of each protocol the server provides: `conformance::Chat`.
 //! - Implement the trait of each protocol the client provides: `conformance::Events`.
-//! - Serve with [`serve`]`(transport, Services { chat: .. }, options).await`, which runs until the peer leaves. [`accept`] hands the connection back first, not yet running: take its `handle()` to call the client, then `run().await` it.
+//! - Serve with [`serve`]`(transport, Services { chat: .. }, options).await`, which runs until the peer leaves. [`accept`] hands the connection back first, not yet running: take its `weak_handle()` to call the client, then `run().await` it.
 //! - Dial with [`connect`]`(transport, ClientServices { events: .. }, options).await`, then `run().await` the connection it returns.
 //! - `options` sets the connection up before its handshake: `ConnectionOptions::new().timer(..)` gives the handshake a deadline, `Default::default()` waits as long as the peer takes.
 //! - To provide only some of a side's protocols, start from `Services::new().with_chat(..)` or `ClientServices::new().with_events(..)` and add each with its `with_` method, or write [`Absent`] in the fields left out. The connection then has a dispatcher for those only.
-//! - Call the server from the dialling side: `ChatAsyncSender::new(&conn.handle()).send(..).await`.
-//! - Call the client from the accepting side, on the connection [`accept`] returns or the peer a handler is given: `EventsAsyncSender::new(&conn.handle()).shown(..).await`.
+//! - Call the server from the dialling side: `ChatAsyncSender::new(&conn.weak_handle()).send(..).await`.
+//! - Call the client from the accepting side, on the connection [`accept`] returns or the peer a handler is given: `EventsAsyncSender::new(&conn.weak_handle()).shown(..).await`.
 //!
 //! [`Connection<T>`](Connection) names the connection over a transport `T`, written `Connection<Tcp>`; [`Format`] is the package's wire format.
 
@@ -151,7 +151,7 @@ impl<Events: ProvideConformanceEvents> ClientServices<Events> {
 
 /// Accept a connection over `transport`: run the handshake, then provide
 /// every protocol in `services` on it. The connection comes back not yet
-/// running, so the caller can take a `handle()` to call the client with
+/// running, so the caller can take a `weak_handle()` to call the client with
 /// before it runs.
 ///
 /// `options` sets the connection up before the handshake runs: give it a

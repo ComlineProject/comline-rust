@@ -9,7 +9,13 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// `connect` take. It also has `comline.call@3` and `comline.handshake@2`,
 /// core's defaults, and `handshake::per_protocol`, which per-protocol
 /// connections build their handshake through (runtime#138).
-pub const RUNTIME_REV: &str = "3d0c1b3c038272c4cec9919a51f704ff9557f087";
+///
+/// This one has `RuntimeError` saying why: `Transport { cause, op }`
+/// (runtime#172), `Handshake { cause }` (#173), `Encode { cause }` and
+/// `Decode { cause }` (#178) and `Unavailable { cause }` (#179). Async
+/// handles are strong or weak (#174): the last strong `AsyncHandle` owns the
+/// connection and ends it when dropped.
+pub const RUNTIME_REV: &str = "35c8579f7159af4e463105c61b8d484d633309eb";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of

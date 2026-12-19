@@ -173,12 +173,8 @@ impl<'c, 'r> Protocol<'c, 'r> {
             true => "check_call_async",
             false => "check_call",
         };
-        let path = crate::genco::package::display_path(fcx.namespace, self.name);
-        // The function's schema name, for the message when it can't be.
-        let name = &self.functions[i].name;
-
         Some(quote! {
-            $(format!("{}::{helper}", fcx.ctx.package_path))($peer, Self::PROTOCOL, $(function.to_string()), $(quoted(path)), $(quoted(name)))?;
+            $(format!("{}::{helper}", fcx.ctx.package_path))($peer, Self::PROTOCOL, $(function.to_string()))?;
         })
     }
 

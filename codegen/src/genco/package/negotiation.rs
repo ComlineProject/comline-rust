@@ -13,9 +13,8 @@
 //!   this end provides and calls. It names no particular handshake: the type
 //!   is the package's `Handshake`, as the handshake's mapping gives it, and
 //!   its parameters are passed as the package writes them.
-//! - `Negotiation` and `Unavailable`, which record on the connection what the
-//!   handshake agreed and the last call it blocked, plus `negotiated()`,
-//!   `warnings()` and `unavailable()` to read them back.
+//! - `Negotiation`, which records on the connection what the handshake agreed,
+//!   plus `negotiated()` and `warnings()` to read it back.
 //! - `check_call()` (`check_call_async()` for async), which every sender runs
 //!   before a call to make sure the handshake allows it.
 
@@ -94,11 +93,6 @@ pub fn render_items(req: &GenerateRequest, package: &Package, shape: &Shape) -> 
         false => quote!(&mut P),
     };
     let check = if shape.asynchronous { "check_call_async" } else { "check_call" };
-    let extensions = match shape.asynchronous {
-        true => quote!(let mut extensions = peer.extensions();),
-        false => quote!(let extensions = peer.extensions();),
-    };
-    let reason = rust::import("comline_runtime::contract", "Reason");
     let negotiated = per_protocol("Negotiated");
 
     Ok(quote! {
@@ -145,34 +139,7 @@ pub fn render_items(req: &GenerateRequest, package: &Package, shape: &Shape) -> 
         #[derive(Debug, Clone)]
         pub struct Negotiation {
             pub negotiated: $(&negotiated),
-            $(render_docs(Some("The last call that wasn't made because the peer can't take it.")))
-            pub unavailable: Option<Unavailable>,
         }
-
-        $(render_docs(Some(
-            "A call that wasn't sent because the peer can't take it: which, and why.\n\
-             The call itself fails with `RuntimeError::Unavailable`, which carries no\n\
-             detail; [`unavailable`] gives this."
-        )))
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub struct Unavailable {
-            $(render_docs(Some("`namespace::Protocol`.")))
-            pub protocol: &'static str,
-            pub function: &'static str,
-            $(render_docs(Some("Why the peer refused the protocol, or `None` when the peer lacks the\nfunction.")))
-            pub refused: Option<$(&reason)>,
-        }
-
-        impl ::core::fmt::Display for Unavailable {
-            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                match self.refused {
-                    Some(reason) => write!(f, "`{}.{}` wasn't called: the connection refused protocol `{}` ({reason})", self.protocol, self.function, self.protocol),
-                    None => write!(f, "`{}.{}` wasn't called: the peer lacks it", self.protocol, self.function),
-                }
-            }
-        }
-
-        impl ::core::error::Error for Unavailable {}
 
         $(render_docs(Some(&format!(
             "What the connection's `{name}` handshake agreed, if `accept` / `connect`\nopened it."
@@ -194,35 +161,18 @@ pub fn render_items(req: &GenerateRequest, package: &Package, shape: &Shape) -> 
             }
         }
 
-        $(render_docs(Some("The last call on this connection that failed with `Unavailable`: which\nfunction, and why.")))
-        pub fn unavailable<P: $(&peer)>(peer: $(&reach)) -> Option<Unavailable> {
-            let extensions = peer.extensions();
-            extensions.get::<Negotiation>().and_then(|n| n.unavailable)
-        }
-
         $(render_docs(Some(
             "Whether `function` of `protocol` may be called: what each sender runs\n\
              before it writes a request. A connection opened some other way than\n\
              `accept` / `connect` has nothing to check against, and every call goes."
         )))
         #[doc(hidden)]
-        pub fn $check<P: $(&peer)>(peer: $(&reach), protocol: u16, function: u16, path: &'static str, name: &'static str) -> Result<(), $(runtime_error())> {
-            $extensions
-            let Some(n) = extensions.get_mut::<Negotiation>() else {
+        pub fn $check<P: $(&peer)>(peer: $(&reach), protocol: u16, function: u16) -> Result<(), $(runtime_error())> {
+            let extensions = peer.extensions();
+            let Some(n) = extensions.get::<Negotiation>() else {
                 return Ok(());
             };
-            let error = match n.negotiated.check_call(protocol, function) {
-                Ok(()) => return Ok(()),
-                Err(error) => error,
-            };
-            let refused = n.negotiated.protocols.iter().find(|p| p.number == protocol).and_then(|p| match p.state {
-                $(per_protocol("ProtocolState"))::Refused { reason } => Some(reason),
-                _ => None,
-            });
-            $("// A protocol this end doesn't have isn't refused by the peer: it's unknown.")
-            let refused = refused.or_else(|| (!n.negotiated.protocols.iter().any(|p| p.number == protocol)).then_some($(&reason)::UnknownProtocol));
-            n.unavailable = Some(Unavailable { protocol: path, function: name, refused });
-            Err(error)
+            n.negotiated.check_call(protocol, function)
         }
     })
 }

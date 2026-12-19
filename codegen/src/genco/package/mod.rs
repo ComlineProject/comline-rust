@@ -93,7 +93,7 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
         .to_vec();
     if shape.negotiates {
         reserved.extend(
-            [shape.peer_name(), "Reason", "Handshake", "per_protocol", "Negotiation", "Unavailable"].map(String::from),
+            [shape.peer_name(), "Handshake", "per_protocol", "Negotiation"].map(String::from),
         );
     }
     if shape.typed {
@@ -350,7 +350,7 @@ fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens 
     if shape.asynchronous {
         docs.push(format!(
             "- Serve with [`serve`]`({serve_args}).await`, which runs until the peer leaves. [`accept`] hands the \
-             connection back first, not yet running: take its `handle()` to call the client, then `run().await` it."
+             connection back first, not yet running: take its `weak_handle()` to call the client, then `run().await` it."
         ));
         docs.push(format!("- Dial with [`connect`]`({connect_args}).await`, then `run().await` the connection it returns."));
         docs.push(
@@ -391,7 +391,7 @@ fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens 
     let call = |p: &connections::Provided| -> Option<String> {
         let function = first_function(&ctx.req.schemas, &p.namespace, &p.name)?;
         Some(match shape.asynchronous {
-            true => format!("`{}AsyncSender::new(&conn.handle()).{function}(..).await`", p.name),
+            true => format!("`{}AsyncSender::new(&conn.weak_handle()).{function}(..).await`", p.name),
             false => format!("`{}Sender::new(&mut conn).{function}(..)`", p.name),
         })
     };
