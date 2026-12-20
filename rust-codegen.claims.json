@@ -1,11 +1,12 @@
 {
-  "commit": "13e4cb0140726e040b107cfd57b7cca082b7f0bc",
+  "commit": "e4518fbf5f420ab4dde630b7b61f53d7cb5cc90c",
   "format": 1,
   "subjects": [
     {
       "claims": {
         "arrays": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "optional_and_arrays",
             "type_refs",
@@ -18,35 +19,35 @@
             "dependency_imports",
             "linked_dependency"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "async": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "connections_async"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "bounds": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "bounds"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "chars": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "chars"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "connections": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -66,30 +67,30 @@
             "nested_protocol",
             "connections_subset"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "constants": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "constant",
             "shapes",
             "validators",
             "validators_on_decode"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "enums": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "enum_basic"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "envelope-call3": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "envelope_call3",
             "handshake_2",
@@ -99,20 +100,20 @@
             "nested_protocol",
             "connections_subset"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "envelope-jsonrpc": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "envelope_jsonrpc",
             "connections_jsonrpc"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "errors": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -120,43 +121,43 @@
             "format_json",
             "format_msgpack"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "external-std": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "external_std"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "fixed-arrays": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "shapes"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "format-json": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "format_json"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "format-msgpack": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "format_msgpack"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "format-packed": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -174,11 +175,11 @@
             "nested_protocol",
             "connections_subset"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "handshake-2": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "handshake_2",
             "connections_default",
@@ -187,19 +188,19 @@
             "nested_protocol",
             "connections_subset"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "handshake-none": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "handshake_none"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "imports": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "cross_schema",
             "import_alias",
@@ -213,10 +214,10 @@
             "dependency_imports",
             "linked_dependency"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "large-fixed-arrays-nested": {
+          "failing": [],
           "note": "a fixed array over 32 elements renders only as a struct or error field's own, non-optional type (serde's derive stops at 32)",
           "proven_by": [
             "large_fixed_arrays_nested"
@@ -225,25 +226,26 @@
           "tracking": "comline-rust#146"
         },
         "lib-mode": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "nested_namespace",
             "external_std",
             "linked_dependency"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "linked-dependencies": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "linked_dependency"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "nested-namespaces": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "nested_namespace",
             "external_std",
@@ -256,11 +258,11 @@
             "dependency_imports",
             "linked_dependency"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "optional-fields": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "optional_and_arrays",
             "type_refs",
@@ -272,11 +274,11 @@
             "dependency_imports",
             "linked_dependency"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "protocols": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -298,11 +300,11 @@
             "nested_protocol",
             "connections_subset"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "structs": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "primitives",
             "optional_and_arrays",
@@ -327,11 +329,11 @@
             "dependency_imports",
             "linked_dependency"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "throws": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -339,20 +341,20 @@
             "format_json",
             "format_msgpack"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "type-aliases": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "validators",
             "validators_on_decode",
             "bounds"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "unions": {
+          "failing": [],
           "note": "Rust has no anonymous sum type to render one as",
           "proven_by": [
             "unions"
@@ -361,24 +363,31 @@
           "tracking": "comline-rust#51"
         },
         "validate-on-decode": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "validators_on_decode"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         },
         "validators": {
-          "note": null,
+          "failing": [],
+          "level": "generates",
           "proven_by": [
             "validators",
             "validators_on_decode"
           ],
-          "state": "supported",
-          "tracking": null
+          "state": "supported"
         }
       },
-      "name": "rust"
+      "name": "rust",
+      "version": "1.85.0",
+      "versions": {
+        "changes": [],
+        "floor": "1.85.0",
+        "forward_compatible": true,
+        "verified_up_to": "1.99"
+      }
     }
   ]
 }
