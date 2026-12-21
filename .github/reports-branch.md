@@ -1,0 +1,15 @@
+# Published reports
+
+This branch is written by CI only; don't push to it by hand. It holds the
+latest verification reports of `main`, which the Comline Observatory reads:
+
+- `rust-codegen.claims.json`: the generator's conformance claims against the
+  specification's `codegen.json` (`features.json` on `main`, with the commit
+  it measured), from `.github/workflows/reports.yml` on every push to `main`.
+  Format: langsframew's claims report. Its versions before 2026-12-21 were
+  backfilled once from `features.json`'s history on `main`, converted from
+  the generator shape langsframew no longer reads.
+
+Each report names the `main` commit it measured. Every publish is one commit
+here, so `git log -- rust-codegen.claims.json` is the series. The publishing
+step is langsframew's `publish-report` action.
