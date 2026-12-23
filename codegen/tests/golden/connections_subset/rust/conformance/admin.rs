@@ -59,7 +59,7 @@ impl<S: Admin> Dispatch for AdminDispatcher<S> {
         &self,
         call: Kind,
         params: &[u8],
-        _reply: &mut Reply,
+        reply: &mut Reply,
         peer: &mut P,
     ) -> Result<(), RuntimeError> {
         let number = match call {
@@ -70,7 +70,10 @@ impl<S: Admin> Dispatch for AdminDispatcher<S> {
             1 => {
                 let p: AdminKickParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.kick(peer, p.user);
                 Ok(())
@@ -78,7 +81,10 @@ impl<S: Admin> Dispatch for AdminDispatcher<S> {
             0 => {
                 let p: AdminBanParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.ban(peer, p.user);
                 Ok(())
@@ -175,7 +181,7 @@ impl<S: Alerts> Dispatch for AlertsDispatcher<S> {
         &self,
         call: Kind,
         params: &[u8],
-        _reply: &mut Reply,
+        reply: &mut Reply,
         peer: &mut P,
     ) -> Result<(), RuntimeError> {
         let number = match call {
@@ -186,7 +192,10 @@ impl<S: Alerts> Dispatch for AlertsDispatcher<S> {
             0 => {
                 let p: AlertsRaisedParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.raised(peer, p.code);
                 Ok(())

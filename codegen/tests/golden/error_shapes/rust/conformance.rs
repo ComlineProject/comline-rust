@@ -125,8 +125,8 @@ impl<S: Multi> Dispatch for MultiDispatcher<S> {
             0 => {
                 let p: MultiSendParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -253,8 +253,8 @@ impl<S: Quiet> Dispatch for QuietDispatcher<S> {
             0 => {
                 let _: () = match peer.format().decode(params) {
                     Ok(unit) => unit,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -272,7 +272,10 @@ impl<S: Quiet> Dispatch for QuietDispatcher<S> {
             1 => {
                 let _: () = match peer.format().decode(params) {
                     Ok(unit) => unit,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.hush(peer);
                 Ok(())

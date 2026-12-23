@@ -63,8 +63,8 @@ impl<S: Gateway> Dispatch for GatewayDispatcher<S> {
             0 => {
                 let p: GatewayPingParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };

@@ -70,8 +70,8 @@ impl<S: Admin> Dispatch for AdminDispatcher<S> {
             0 => {
                 let p: AdminGreetParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };

@@ -65,8 +65,8 @@ impl<S: Chat> Dispatch for ChatDispatcher<S> {
             0 => {
                 let p: ChatSendParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -187,8 +187,8 @@ impl<S: Events> Dispatch for EventsDispatcher<S> {
             1 => {
                 let p: EventsShownParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -206,7 +206,10 @@ impl<S: Events> Dispatch for EventsDispatcher<S> {
             0 => {
                 let _: () = match peer.format().decode(params) {
                     Ok(unit) => unit,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.ping(peer);
                 Ok(())

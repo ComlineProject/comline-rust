@@ -672,7 +672,8 @@ fn a_generated_crate_with_floats_and_fixed_arrays_builds() {
 /// The IDL the validation tests generate from: std's `StringBounds` (bound
 /// through a constant), a local validator over a number, an alias carrying
 /// checks, an optional field and an array of the alias, a struct nested in
-/// another, and a function argument checked through the alias.
+/// another, and function arguments checked through the alias: of a call with a
+/// reply and a one-way one, on the connection and lockstep.
 const VALIDATED: &str = r#"
 use std::validators::StringBounds
 
@@ -707,6 +708,13 @@ struct Post {
 
 protocol Social {
     function rename(to: Handle) -> Handle;
+    function poke(who: Handle);
+}
+
+@envelope = "comline.call@1"
+protocol Desk {
+    function rename(to: Handle) -> Handle;
+    function poke(who: Handle);
 }
 "#;
 
@@ -733,7 +741,9 @@ fn validated_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
 /// The generated `validate()` / `validate_first()`, run: every failure
 /// collected with its path and message, nested values and array elements
 /// included, an absent optional skipped - and decoding, with
-/// `validate_on_decode = "collect"`, refusing a value that fails.
+/// `validate_on_decode = "collect"`, refusing a value that fails. A call whose
+/// params are refused, undecoded or by their checks, says why to the
+/// provider's observer.
 #[test]
 fn generated_validators_run() {
     let schemas = validated_schemas();
@@ -762,7 +772,15 @@ fn generated_validators_run() {
 }
 
 const VALIDATED_BEHAVIOUR: &str = r##"
+use std::thread;
+
+use comline_codegen_rust_compiletest::app::{Desk, DeskClient, DeskDispatcher, DeskRenameError, IR_HASH};
 use comline_codegen_rust_compiletest::app::{Post, Profile, SocialRenameParams};
+use comline_codegen_rust_compiletest::Format;
+use comline_runtime::contract::{Call, CallError, ConnectionId, Fault, Outcome, OutcomeKind, RuntimeError, SerializationCause};
+use comline_runtime::observe::{Direction, Observation, Observer, Recovery};
+use comline_runtime::serve::Server;
+use comline_runtime::transport::{duplex, InMemory};
 use comline_runtime::validation::{Validate, ValidationErrors};
 
 fn profile() -> Profile {
@@ -833,6 +851,121 @@ fn decoding_runs_the_checks() {
     )
     .unwrap_err();
     assert!(bad.to_string().contains("handle must be at least 2 characters"), "{bad}");
+}
+
+/// What a provider's observer is told of the requests it serves.
+#[derive(Debug, Clone, PartialEq)]
+enum Seen {
+    Refused(RuntimeError),
+    Handled(OutcomeKind),
+    Sent(Vec<u8>),
+}
+
+#[derive(Default)]
+struct Log(Vec<Seen>);
+
+impl Observer for Log {
+    const PAYLOAD: bool = true;
+
+    fn observe(&mut self, _: ConnectionId, observation: &Observation<'_>) {
+        self.0.push(match *observation {
+            Observation::Recovered { recovery: Recovery::ParamsRefused(error), .. } => Seen::Refused(error),
+            Observation::Handled { outcome, .. } => Seen::Handled(outcome),
+            Observation::Frame { direction: Direction::Sent, bytes: Some(bytes), .. } => Seen::Sent(bytes.to_vec()),
+            _ => return,
+        });
+    }
+}
+
+struct Impl;
+
+impl Desk for Impl {
+    fn rename(&self, to: String) -> Result<String, Fault<DeskRenameError>> {
+        renamed(to)
+    }
+    fn poke(&self, _who: String) {}
+}
+
+fn renamed<E>(to: String) -> Result<String, Fault<E>> {
+    if to == "internal" { Err(Fault::Internal) } else { Ok(to) }
+}
+
+/// `rename` and the one-way `poke`, however they're reached. `None` sends no
+/// params at all, which don't decode.
+trait Calls {
+    fn rename(&mut self, to: Option<&str>) -> Result<String, RuntimeError>;
+    fn poke(&mut self, who: Option<&str>) -> Result<(), RuntimeError>;
+}
+
+impl Calls for DeskClient<InMemory, Format> {
+    fn rename(&mut self, to: Option<&str>) -> Result<String, RuntimeError> {
+        match to {
+            Some(to) => self.rename(to.into()).map_err(runtime),
+            None => no_params(self.0.call(Call::new(0, "rename"), &())?.0),
+        }
+    }
+    fn poke(&mut self, who: Option<&str>) -> Result<(), RuntimeError> {
+        match who {
+            Some(who) => self.poke(who.into()),
+            None => self.0.notify(Call::new(1, "poke"), &()),
+        }
+    }
+}
+
+fn runtime<E: std::fmt::Debug>(error: CallError<E>) -> RuntimeError {
+    match error {
+        CallError::Runtime(error) => error,
+        CallError::App(error) => panic!("{error:?}"),
+    }
+}
+
+/// What the generated stub makes of a fault, the only answer to no params.
+fn no_params(outcome: Outcome<'_>) -> Result<String, RuntimeError> {
+    assert!(matches!(outcome, Outcome::Fault), "{outcome:?}");
+    Err(RuntimeError::Provider)
+}
+
+/// What an observed lockstep server saw of the `calls` a client made.
+fn desk_saw(calls: &dyn Fn(&mut dyn Calls)) -> Vec<Seen> {
+    let (dialler, mut acceptor) = duplex();
+    let server = thread::spawn(move || {
+        let mut log = Log::default();
+        let _ = Server::new(DeskDispatcher(Impl), Format::default()).observed(&mut log).serve(&mut acceptor, IR_HASH);
+        log.0
+    });
+    let mut desk = DeskClient::connect(dialler).unwrap();
+    calls(&mut desk);
+    drop(desk);
+    server.join().unwrap()
+}
+
+/// Why params were refused stays with the provider, for its observer. The
+/// caller hears what it hears of a handler that failed, byte for byte, and of
+/// a one-way call nothing (comline-rust#196).
+fn told_why_params_were_refused(saw: fn(&dyn Fn(&mut dyn Calls)) -> Vec<Seen>) {
+    let failed = saw(&|peer| assert_eq!(peer.rename(Some("internal")), Err(RuntimeError::Provider)));
+    let [Seen::Handled(OutcomeKind::Fault), fault @ Seen::Sent(_)] = &failed[..] else { panic!("{failed:?}") };
+
+    // Params that end too early, and ones that decode but fail their checks.
+    for (params, cause) in [(None, SerializationCause::Truncated), (Some("x"), SerializationCause::Other)] {
+        let why = Seen::Refused(RuntimeError::Decode { cause });
+
+        let refused = saw(&|peer| assert_eq!(peer.rename(params), Err(RuntimeError::Provider)));
+        assert_eq!(refused, [why.clone(), Seen::Handled(OutcomeKind::Fault), fault.clone()]);
+
+        let dropped = saw(&|peer| {
+            peer.poke(params).unwrap();
+            // Heard its own reply, not one to `poke`.
+            assert_eq!(peer.rename(Some("ana")).as_deref(), Ok("ana"));
+        });
+        assert_eq!(dropped[..2], [why, Seen::Handled(OutcomeKind::None)]);
+        assert!(matches!(dropped[2..], [Seen::Handled(OutcomeKind::Ok), Seen::Sent(_)]), "{dropped:?}");
+    }
+}
+
+#[test]
+fn a_lockstep_provider_is_told_why_params_were_refused() {
+    told_why_params_were_refused(desk_saw);
 }
 "##;
 
@@ -1163,9 +1296,9 @@ const ASYNC_CONNECTED_BEHAVIOUR: &str = r##"
 use std::sync::{Arc, Mutex};
 
 use comline_codegen_rust_compiletest::link::*;
-use comline_runtime::connection::{AsyncConnection, AsyncPeer};
+use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer};
 use comline_runtime::transport::async_duplex;
-use comline_runtime::contract::Fault;
+use comline_runtime::contract::{Fault, Kind, RuntimeError, SerializationCause};
 use comline_runtime::format::Json;
 
 struct Sent(u64);
@@ -1241,6 +1374,22 @@ async fn async_handlers_call_back_and_the_server_calls_on_its_own() {
     to_client.close();
     server.await.unwrap().unwrap();
     client.await.unwrap().unwrap();
+}
+
+/// Params that don't decode: the answer says why (comline-rust#196). The
+/// driver doesn't observe it yet (runtime#158), so the dispatcher is asked.
+#[tokio::test]
+async fn an_async_dispatcher_answers_why_params_were_refused() {
+    let (dialler, _acceptor) = async_duplex();
+    let conn = AsyncConnection::new_unverified(dialler, Json);
+    let peer = conn.weak_handle();
+    let events = EventsAsyncDispatcher(EventsImpl(Default::default()));
+
+    let error = RuntimeError::Decode { cause: SerializationCause::Truncated };
+    let message = events.dispatch(Kind::Id(0), b"", &peer).await.unwrap();
+    assert_eq!(message, Answer::failed(error));
+    let ping = events.dispatch(Kind::Id(1), b"", &peer).await.unwrap();
+    assert_eq!(ping, Answer::dropped(error));
 }
 "##;
 

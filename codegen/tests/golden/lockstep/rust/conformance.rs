@@ -102,8 +102,8 @@ impl<S: Mail> Dispatch for MailDispatcher<S> {
             0 => {
                 let p: MailSendMessageParams = match fmt.decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -125,8 +125,8 @@ impl<S: Mail> Dispatch for MailDispatcher<S> {
             1 => {
                 let _: () = match fmt.decode(params) {
                     Ok(unit) => unit,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };

@@ -122,8 +122,8 @@ impl<S: Service> Dispatch for ServiceDispatcher<S> {
             0 => {
                 let p: ServiceLookupParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -145,8 +145,8 @@ impl<S: Service> Dispatch for ServiceDispatcher<S> {
             1 => {
                 let _: () = match peer.format().decode(params) {
                     Ok(unit) => unit,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -164,7 +164,10 @@ impl<S: Service> Dispatch for ServiceDispatcher<S> {
             2 => {
                 let p: ServiceNotifyParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.notify(peer, p.code);
                 Ok(())

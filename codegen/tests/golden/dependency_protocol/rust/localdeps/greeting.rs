@@ -74,8 +74,8 @@ impl<S: Foo> Dispatch for FooDispatcher<S> {
             0 => {
                 let p: FooGreetParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };

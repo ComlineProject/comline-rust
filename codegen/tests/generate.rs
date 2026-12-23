@@ -750,15 +750,15 @@ fn datagram1_keeps_the_lockstep_client_and_server() {
     );
 }
 
+/// Params that don't decode: the reply records why (comline-rust#196), which
+/// stays on this side. The caller hears a fault, or for a one-way call, which
+/// has no response frame, nothing.
 #[test]
-fn an_all_one_way_protocol_leaves_the_dispatch_reply_param_unbound() {
-    let proto = FrozenUnit::Protocol(unit_items::Protocol {
-        docstring: "Bus".to_string(),
-        parameters: vec![],
-        name: "Bus".to_string(),
-        functions: vec![FrozenUnit::Function(unit_items::Function {
+fn a_dispatcher_keeps_why_it_refused_params() {
+    let function = |name: &str, one_way: bool| {
+        FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
-            name: "emit".to_string(),
+            name: name.to_string(),
             parameters: vec![],
             arguments: vec![FrozenArgument {
                 name: "topic".to_string(),
@@ -766,19 +766,53 @@ fn an_all_one_way_protocol_leaves_the_dispatch_reply_param_unbound() {
                 span: (0, 0),
                 parameters: vec![],
             }],
-            _return: None,
+            _return: (!one_way).then_some(TypeRef::Unit),
             throws: vec![],
             span: (0, 0),
-        })],
-        span: (0, 0),
-    });
-    let schemas = vec![("bus".to_string(), lockstep(vec![proto]))];
-    let src = generate_rust(&code_req(&schemas))
-        .unwrap()
-        .remove(0)
-        .contents;
-    assert!(src.contains("_reply: &mut Reply,"));
-    assert!(!src.contains("\n        reply: &mut Reply,"));
+        })
+    };
+    let source = |functions: Vec<FrozenUnit>, on_connection: bool, async_api: bool| {
+        let units = vec![FrozenUnit::Protocol(unit_items::Protocol {
+            docstring: "Bus".to_string(),
+            parameters: vec![],
+            name: "Bus".to_string(),
+            functions,
+            span: (0, 0),
+        })];
+        let units = if on_connection { units } else { lockstep(units) };
+        let schemas = vec![("bus".to_string(), units)];
+        let req = GenerateRequest { async_api, ..code_req(&schemas) };
+        generate_rust(&req)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.path.ends_with("bus.rs"))
+            .unwrap()
+            .contents
+    };
+    let recorded = |how: &str| {
+        format!(
+            "                    Err(error) => {{\n                        reply.{how}(error);\n\
+             \x20                       return Ok(());\n                    }}\n"
+        )
+    };
+
+    for on_connection in [false, true] {
+        let src = source(vec![function("ask", false), function("emit", true)], on_connection, false);
+        assert_eq!(src.matches(&recorded("failed")).count(), 1, "{src}");
+        assert_eq!(src.matches(&recorded("dropped")).count(), 1, "{src}");
+        assert!(!src.contains("Err(_)"), "{src}");
+
+        // One-way calls only: `reply` is used all the same.
+        let src = source(vec![function("emit", true)], on_connection, false);
+        assert!(src.contains(&recorded("dropped")), "{src}");
+        assert!(!src.contains("_reply"), "{src}");
+    }
+
+    // Async, the answer returned says it.
+    let src = source(vec![function("ask", false), function("emit", true)], true, true);
+    assert!(src.contains("Err(error) => return Ok(Answer::failed(error)),"), "{src}");
+    assert!(src.contains("Err(error) => return Ok(Answer::dropped(error)),"), "{src}");
+    assert!(!src.contains("Err(_)"), "{src}");
 }
 
 #[test]

@@ -70,6 +70,10 @@ const PATHS: &[(&str, &str)] = &[
     ),
     ("Reply", "::comline_runtime::contract::Reply"),
     ("RuntimeError", "::comline_runtime::contract::RuntimeError"),
+    (
+        "SerializationCause",
+        "::comline_runtime::contract::SerializationCause",
+    ),
     ("WireFormat", "::comline_runtime::contract::WireFormat"),
     ("Server", "::comline_runtime::serve::Server"),
 

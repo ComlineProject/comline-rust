@@ -70,8 +70,8 @@ impl<S: Chat> Dispatch for ChatDispatcher<S> {
             0 => {
                 let p: ChatGreetParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };

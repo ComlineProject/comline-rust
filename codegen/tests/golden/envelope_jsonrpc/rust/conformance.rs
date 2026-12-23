@@ -47,8 +47,8 @@ impl<S: Rpc> Dispatch for RpcDispatcher<S> {
             0 => {
                 let p: RpcPingParams = match fmt.decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };

@@ -235,8 +235,8 @@ impl<S: Social> Dispatch for SocialDispatcher<S> {
             0 => {
                 let p: SocialRenameParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
