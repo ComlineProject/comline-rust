@@ -26,6 +26,7 @@ use eyre::Result;
 /// runtime's `Dispatch`, which a `Server` serves over a transport.
 pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tokens> {
     let name = format!("{}Dispatcher", protocol.name);
+    let s = fcx.type_param("S");
     let calls = calls_const(protocol.name);
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");
@@ -67,9 +68,9 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
 
     Ok(quote! {
         $(&protocol.unverified)
-        pub struct $(&name)<S>(pub S);
+        pub struct $(&name)<$(&s)>(pub $(&s));
 
-        impl<S: $(&protocol.ident)> $(fcx.mark("Dispatch")) for $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(fcx.mark("Dispatch")) for $(&name)<$(&s)> {
             fn calls(&self) -> &'static [&'static str] {
                 $(&calls)
             }
@@ -85,7 +86,7 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
             }
         }
 
-        impl<S: $(&protocol.ident)> $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(&name)<$(&s)> {
             $(super::render_docs(Some(&serve_docs.join("\n"))))
             $(super::render_docs(Some(&format!("Encodes with `{format_name}`."))))
             pub fn serve<T: $(&transport)>(self, transport: &mut T) -> $(&result)<(), $(&runtime_error)> {
@@ -118,6 +119,7 @@ const PROVIDE_ERRORS: &str = "Fails with `RuntimeError::Unavailable` when the co
 /// handlers are given the peer that called them.
 pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
     let name = format!("{}Dispatcher", protocol.name);
+    let s = fcx.type_param("S");
     let calls = calls_const(protocol.name);
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");
@@ -130,9 +132,9 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
     quote! {
         $(&protocol.unverified)
         $(if protocol.covered { #[doc(hidden)] })
-        pub struct $(&name)<S>(pub S);
+        pub struct $(&name)<$(&s)>(pub $(&s));
 
-        impl<S: $(&protocol.ident)> $(fcx.mark("Dispatch")) for $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(fcx.mark("Dispatch")) for $(&name)<$(&s)> {
             fn calls(&self) -> &'static [&'static str] {
                 $(&calls)
             }
@@ -160,7 +162,7 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
             }
         }
 
-        impl<S: $(&protocol.ident)> $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(&name)<$(&s)> {
             $(render_protocol_number(fcx, protocol))
 
             $(render_provide_docs(protocol))
@@ -169,7 +171,7 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
                 conn: &mut $(fcx.mark("Connection"))<T, W, F, O>,
             ) -> $(&result)<(), $(&runtime_error)>
             where
-                S: 'static,
+                $(&s): 'static,
                 T: $(fcx.mark("Transport")),
                 W: $(&wire_format),
                 F: $(fcx.mark("ConnectionEnvelope")),
@@ -186,6 +188,7 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
 /// the runtime's `AsyncDispatch`, provided on an `AsyncConnection`.
 pub fn render_async_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
     let name = format!("{}AsyncDispatcher", protocol.name);
+    let s = fcx.type_param("S");
     let calls = calls_const(protocol.name);
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");
@@ -194,9 +197,9 @@ pub fn render_async_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::
     quote! {
         $(&protocol.unverified)
         $(if protocol.covered { #[doc(hidden)] })
-        pub struct $(&name)<S>(pub S);
+        pub struct $(&name)<$(&s)>(pub $(&s));
 
-        impl<S: $(&protocol.ident)> $(fcx.mark("AsyncDispatch")) for $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(fcx.mark("AsyncDispatch")) for $(&name)<$(&s)> {
             fn calls(&self) -> &'static [&'static str] {
                 $(&calls)
             }
@@ -211,7 +214,7 @@ pub fn render_async_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::
             }
         }
 
-        impl<S: $(&protocol.ident)> $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(&name)<$(&s)> {
             $(render_protocol_number(fcx, protocol))
 
             $(render_provide_docs(protocol))

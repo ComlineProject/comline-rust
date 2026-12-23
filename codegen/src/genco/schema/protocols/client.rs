@@ -46,9 +46,11 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
     let client = fcx.mark("Client");
     let ok = fcx.mark("Ok");
 
+    let (t, w, o) = (fcx.type_param("T"), fcx.type_param("W"), fcx.type_param("O"));
+
     // The observer's type comes after the envelope's, so the envelope is
     // named even when it's the one the runtime defaults to.
-    let client_ty = quote!($(&client)<T, W, $(fcx.encoding_type(&protocol.envelope)), O>);
+    let client_ty = quote!($(&client)<$(&t), $(&w), $(fcx.encoding_type(&protocol.envelope)), $(&o)>);
     let bind_docs = match protocol.no_handshake {
         true => "Bind to the provider. No handshake runs (`@handshake = \"none\"`).",
         false => "Bind + run the connection handshake against the provider.",
@@ -77,9 +79,9 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
 
     Ok(quote! {
         $(&protocol.unverified)
-        pub struct $(&name)<T, W, O = ()>(pub $(&client_ty));
+        pub struct $(&name)<$(&t), $(&w), $(&o) = ()>(pub $(&client_ty));
 
-        impl<T: $(&transport), W: $(&wire_format), O: $(fcx.mark("Observer"))> $(&name)<T, W, O> {
+        impl<$(&t): $(&transport), $(&w): $(&wire_format), $(&o): $(fcx.mark("Observer"))> $(&name)<$(&t), $(&w), $(&o)> {
             $(render_docs(Some(&format!(
                 "Call through `client`, connected by hand: one with an observer, say\n\
                  (`{}::builder(..).observer(..)`).",
@@ -91,19 +93,19 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
             $methods
         }
 
-        impl<T: $(&transport), W: $(&wire_format)> $(&name)<T, W> {
+        impl<$(&t): $(&transport), $(&w): $(&wire_format)> $(&name)<$(&t), $(&w)> {
             $(render_docs(Some(bind_docs)))
             $(render_docs(Some("[`connect`](Self::connect), encoding with `format`.")))
-            pub fn connect_with_format(transport: T, format: W) -> $(&result)<Self, $(&runtime_error)> {
+            pub fn connect_with_format(transport: $(&t), format: $(&w)) -> $(&result)<Self, $(&runtime_error)> {
                 $envelope
                 $connect
             }
         }
 
-        impl<T: $(&transport)> $(&name)<T, $(&format)> {
+        impl<$(&t): $(&transport)> $(&name)<$(&t), $(&format)> {
             $(render_docs(Some(bind_docs)))
             $(render_docs(Some(&format!("Encodes with `{format_name}`."))))
-            pub fn connect(transport: T) -> $(&result)<Self, $(&runtime_error)> {
+            pub fn connect(transport: $(&t)) -> $(&result)<Self, $(&runtime_error)> {
                 Self::connect_with_format(transport, $(&format)::default())
             }
         }
@@ -116,6 +118,7 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
 pub fn render_sender(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
     let name = format!("{}Sender", protocol.name);
     let peer = fcx.mark("Peer");
+    let p = fcx.type_param("P");
 
     quote! {
         $(&protocol.unverified)
@@ -123,12 +126,12 @@ pub fn render_sender(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
             "Calls protocol `{}` on the other end of a connection: the peer a\n`{}` reaches, or the one a handler was given.",
             protocol.name, fcx.mark_text("Connection")
         ))))
-        pub struct $(&name)<'p, P: $(&peer)>(pub &'p mut P);
+        pub struct $(&name)<'p, $(&p): $(&peer)>(pub &'p mut $(&p));
 
-        impl<'p, P: $(&peer)> $(&name)<'p, P> {
+        impl<'p, $(&p): $(&peer)> $(&name)<'p, $(&p)> {
             $(render_protocol_number(fcx, protocol))
 
-            pub fn new(peer: &'p mut P) -> Self {
+            pub fn new(peer: &'p mut $(&p)) -> Self {
                 Self(peer)
             }
             $(render_methods(fcx, protocol, Reach::Connection))
@@ -143,6 +146,7 @@ pub fn render_sender(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
 pub fn render_async_sender(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
     let name = format!("{}AsyncSender", protocol.name);
     let peer = fcx.mark("AsyncPeer");
+    let p = fcx.type_param("P");
 
     quote! {
         $(&protocol.unverified)
@@ -150,12 +154,12 @@ pub fn render_async_sender(fcx: &FileContext, protocol: &Protocol) -> rust::Toke
             "Calls protocol `{}` on the other end of a connection: the peer an\n`{}`'s handle reaches, or the one a handler was given.",
             protocol.name, fcx.mark_text("AsyncConnection")
         ))))
-        pub struct $(&name)<'p, P: $(&peer)>(pub &'p P);
+        pub struct $(&name)<'p, $(&p): $(&peer)>(pub &'p $(&p));
 
-        impl<'p, P: $(&peer)> $(&name)<'p, P> {
+        impl<'p, $(&p): $(&peer)> $(&name)<'p, $(&p)> {
             $(render_protocol_number(fcx, protocol))
 
-            pub fn new(peer: &'p P) -> Self {
+            pub fn new(peer: &'p $(&p)) -> Self {
                 Self(peer)
             }
             $(render_methods(fcx, protocol, Reach::Async))

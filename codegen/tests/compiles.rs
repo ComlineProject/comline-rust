@@ -2274,9 +2274,10 @@ fn both_paths_run_the_mapped_handshake() {
 "##;
 
 /// Schema names a generated module also uses: the prelude's, serde's
-/// derives, and `comline_runtime`'s imports, beside functions named like the
-/// sender's and the client's own members (comline-rust#96). Every protocol
-/// form is built: lockstep, a blocking connection and an async one.
+/// derives, `comline_runtime`'s imports and the type parameters of the
+/// dispatcher, the client and the sender, beside functions named like their
+/// own members (comline-rust#96). Every protocol form is built: lockstep, a
+/// blocking connection and an async one.
 fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
     use comline_core::schema::ir::compiler::interpreter::incremental::IncrementalInterpreter;
     use comline_core::schema::ir::compiler::Compile;
@@ -2310,6 +2311,10 @@ fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
         "Transport",
         "Observer",
         "SerializationCause",
+        "T",
+        "W",
+        "O",
+        "P",
     ];
     let mut source: String = structs
         .iter()
@@ -2320,9 +2325,10 @@ fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
          const None: u8 = 1\n\n\
          error Oops {\n    message = \"oops\"\n}\n\n\
          protocol Wire {\n    function new(c: Call) -> Result ! Oops;\n    function connect(p: Peer) -> Option;\n    \
-         function PROTOCOL(h: Holder) -> Vec[];\n    function ping(s: string);\n}\n\n\
+         function PROTOCOL(h: Holder) -> Vec[];\n    function ping(s: string);\n    function send(p: P) -> P;\n}\n\n\
          @envelope = \"comline.call@1\"\nprotocol Lock {\n    function new(k: Kind) -> Client ! Oops;\n    \
-         function connect_with_format(t: Transport) -> Server;\n    function connect(r: Reply) -> Outcome;\n}\n",
+         function connect_with_format(t: Transport) -> Server;\n    function connect(r: Reply) -> Outcome;\n    \
+         function swap(t: T, w: W, o: O) -> O;\n}\n\nprotocol S {\n    function ping();\n}\n",
     );
     vec![(
         "shapes".to_string(),
