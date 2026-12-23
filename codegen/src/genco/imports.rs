@@ -78,6 +78,7 @@ const PATHS: &[(&str, &str)] = &[
     ("Server", "::comline_runtime::serve::Server"),
 
     ("NoHandshake", "::comline_runtime::handshake::NoHandshake"),
+    ("Observer", "::comline_runtime::observe::Observer"),
     ("Transport", "::comline_runtime::transport::Transport"),
 
     // No encoding's type is here (an envelope, format or handshake): each is

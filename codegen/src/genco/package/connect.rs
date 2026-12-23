@@ -6,11 +6,13 @@
 //! then hand the connection back. `serve` does what `accept` does and then
 //! keeps answering calls until the peer leaves.
 //!
-//! Each function picks the runtime constructor that fits the connection: a
-//! default envelope and handshake use the plain constructors, anything else
-//! goes through the `*_with` ones. An async package's go through the
-//! runtime's builder instead, and take a `ConnectionOptions` for it: the
-//! clock the handshake's deadline counts on, its timeout, the frame limit.
+//! All of them open it with the runtime's builder, which sets a connection up
+//! before its handshake runs. A blocking package gives its user that builder,
+//! made with the package's format and envelope: `builder(transport)`, to set
+//! an observer on. Each function then comes twice: `connect_on` takes the
+//! builder, and `connect(transport, ..)` is `connect_on(builder(transport), ..)`.
+//! An async package's take a `ConnectionOptions` instead: the clock the
+//! handshake's deadline counts on, its timeout, the frame limit.
 
 //
 use super::{entry_const, runtime_error, services::Side, Package, Shape};
@@ -56,55 +58,95 @@ pub fn render(package: &Package, shape: &Shape) -> rust::Tokens {
         false => (accept_docs.to_owned(), connect_docs.to_owned()),
     };
 
-    let pass = if server.is_some() { "transport, services" } else { "transport" };
+    let services = if server.is_some() { ", services" } else { "" };
     let serve = match shape.asynchronous {
-        true => quote!(accept($pass, options).await?.run().await),
-        false => quote!(accept($pass)?.serve()),
+        true => quote!(accept(transport$services, options).await?.run().await),
+        false => quote!(accept_on(builder$services)?.serve()),
     };
 
     quote! {
-        $(render_docs(Some(&accept_docs)))
-        $(signature(shape, "accept", &server, quote!(Connection<T>))) {
-            $(body(shape, &server, &open(shape, "accept"), &package.client))
-        }
+        $(if !shape.asynchronous {
+            $(render_docs(Some(
+                "The package's connection over `transport`, not open yet. Give it an\n\
+                 observer with `.observer(..)`, then open it with [`accept_on`],\n\
+                 [`serve_on`] or [`connect_on`]."
+            )))
+            pub fn builder<T: $(shape.transport())>(transport: T) -> ConnectionBuilder<T> {
+                $(runtime_builder(shape))
+            }
+            $['\n']
+        })
+        $(render_function(shape, "accept", &accept_docs, &server, true, body(shape, "accept", &server, &package.client)))
 
-        $(render_docs(Some("[`accept`], then serve every call until the peer leaves.")))
-        $(signature(shape, "serve", &server, quote!(()))) {
-            $serve
-        }
+        $(render_function(
+            shape, "serve", "[`accept`], then serve every call until the peer leaves.", &server, false, serve,
+        ))
 
-        $(render_docs(Some(&connect_docs)))
-        $(signature(shape, "connect", &client, quote!(Connection<T>))) {
-            $(body(shape, &client, &open(shape, "connect"), &package.server))
-        }
+        $(render_function(shape, "connect", &connect_docs, &client, true, body(shape, "connect", &client, &package.server)))
     }
 }
 
 
-/// `pub fn name<T: Transport, A: ProvideA>(transport: T, services: Services<A>) -> Result<ret, RuntimeError>`,
-/// without `services` for a side that provides nothing, and with
-/// `options: ConnectionOptions` last when it's async.
-fn signature(shape: &Shape, name: &str, side: &Option<Side>, ret: rust::Tokens) -> rust::Tokens {
+/// The function `name`, with this `body`. It takes what `side` provides, and
+/// returns the connection if it `hands_back` one.
+///
+/// A blocking package gets two: the `_on` one has the `body`, and is given the
+/// connection's `builder`; the other makes a plain one and calls it.
+fn render_function(
+    shape: &Shape, name: &str, docs: &str, side: &Option<Side>, hands_back: bool, body: rust::Tokens,
+) -> rust::Tokens {
     let transport = shape.transport();
-    let result = quote!(Result<$ret, $(runtime_error())>);
-    let asynchronous = shape.asynchronous.then(|| quote!(async));
-    let options = shape
-        .asynchronous
-        .then(|| quote!(, options: $(rust::import("comline_runtime::connection", "ConnectionOptions"))));
+    let (bounds, services, pass) = match side {
+        Some(side) => (
+            format!(", {}", side.bounds()),
+            format!(", services: {}<{}>", side.ty, side.generics()),
+            ", services",
+        ),
+        None => (String::new(), String::new(), ""),
+    };
+    let result = |conn: &str| {
+        let handed = if hands_back { conn } else { "()" };
+        quote!(Result<$handed, $(runtime_error())>)
+    };
 
-    match side {
-        Some(side) => quote! {
-            pub $asynchronous fn $name<T: $transport, $(side.bounds())>(transport: T, services: $(side.ty)<$(side.generics())>$options) -> $result
-        },
-        None => quote!(pub $asynchronous fn $name<T: $transport>(transport: T$options) -> $result),
+    if shape.asynchronous {
+        let options = rust::import("comline_runtime::connection", "ConnectionOptions");
+        return quote! {
+            $(render_docs(Some(docs)))
+            pub async fn $name<T: $transport$bounds>(transport: T$services, options: $options) -> $(result("Connection<T>")) {
+                $body
+            }
+        };
+    }
+
+    let (any, conn) = shape.any_connection();
+    let mut on_docs = format!("[`{name}`], over a connection set up with [`builder`].");
+    if !hands_back {
+        on_docs.push_str(
+            "\n\nThe observer goes when the connection ends: lend it, with\n\
+             `.observer(&mut observer)`, to read it afterwards.",
+        );
+    }
+    quote! {
+        $(render_docs(Some(docs)))
+        pub fn $name<T: $transport$(&bounds)>(transport: T$(&services)) -> $(result("Connection<T>")) {
+            $(name)_on(builder(transport)$pass)
+        }
+
+        $(render_docs(Some(&on_docs)))
+        pub fn $(name)_on<$any$bounds>(builder: ConnectionBuilder<T, O>$services) -> $(result(conn)) {
+            $body
+        }
     }
 }
 
 
-/// Open the connection, provide what `side` gives on it, and hand it back.
-/// `called`: what the other side provides, which this end lists to call
-/// when its handshake compares schemas per protocol.
-fn body(shape: &Shape, side: &Option<Side>, open: &str, called: &[Provided]) -> rust::Tokens {
+/// Open the connection by `opening` it (`accept` or `connect`), provide what
+/// `side` gives on it, and hand it back. `called`: what the other side
+/// provides, which this end lists to call when its handshake compares schemas
+/// per protocol.
+fn body(shape: &Shape, opening: &str, side: &Option<Side>, called: &[Provided]) -> rust::Tokens {
+    let open = open(shape, opening);
     let provide = side.is_some().then(|| quote!(services.provide_on(&mut conn)?;));
 
     if !shape.negotiates {
@@ -150,12 +192,23 @@ fn body(shape: &Shape, side: &Option<Side>, open: &str, called: &[Provided]) -> 
 }
 
 
-/// The expression opening the connection on `side` (`accept` or
-/// `connect`), as the envelope and handshake have it.
-fn open(shape: &Shape, side: &str) -> String {
-    let conn = shape.conn();
-    let value = format!("{}::default()", shape.format_path());
-    let envelope = shape.envelope.path();
+/// The runtime's builder of the package's connection, over `transport`.
+fn runtime_builder(shape: &Shape) -> String {
+    format!(
+        "{}::builder(transport, {}::default(), {})",
+        shape.conn(), shape.format_path(), shape.envelope.path()
+    )
+}
+
+
+/// The expression `opening` the connection (`accept` or `connect`) with the
+/// package's handshake, from a builder: the caller's, or async, one set up
+/// from the caller's `options`.
+fn open(shape: &Shape, opening: &str) -> String {
+    let (builder, wait) = match shape.asynchronous {
+        true => (format!("{}.options(options)", runtime_builder(shape)), ".await"),
+        false => ("builder".to_string(), ""),
+    };
 
     // `handshake`, built by the caller from what it lists: its outcome is
     // kept.
@@ -164,34 +217,8 @@ fn open(shape: &Shape, side: &str) -> String {
         false => shape.handshake.as_ref().map(|h| h.path()),
     };
 
-    // Async: the builder, set up from `options` before the handshake runs,
-    // whatever the envelope and handshake are.
-    if shape.asynchronous {
-        let builder = format!("{conn}::builder(transport, {value}, {envelope}).options(options)");
-        return match handshake {
-            Some(handshake) => format!("{builder}.{side}(&mut {handshake}, CONNECTION_IR_HASH).await?"),
-            None => format!("{builder}.unverified()"),
-        };
-    }
-
-    if shape.negotiates {
-        return format!("{conn}::{side}_with(transport, {value}, {envelope}, &mut handshake, CONNECTION_IR_HASH)?");
-    }
-
-    // A handshake other than the one the runtime's constructors run (and not `none`) runs through
-    // `accept_with` / `connect_with` whatever the envelope is.
-    let custom = shape.handshake.as_ref().filter(|h| !h.is_runtime_default_handshake()).map(|h| h.path());
-
-    match (shape.typed, shape.unverified) {
-        (false, false) => match custom {
-            Some(custom) => format!("{conn}::{side}_with(transport, {value}, {envelope}, &mut {custom}, CONNECTION_IR_HASH)?"),
-            None => format!("{conn}::{side}(transport, {value}, CONNECTION_IR_HASH)?"),
-        },
-        (false, true) => format!("{conn}::new_unverified(transport, {value})"),
-        (true, false) => format!(
-            "{conn}::{side}_with(transport, {value}, {envelope}, &mut {}, CONNECTION_IR_HASH)?",
-            handshake.unwrap_or_default()
-        ),
-        (true, true) => format!("{conn}::with_envelope_unverified(transport, {value}, {envelope})"),
+    match handshake {
+        Some(handshake) => format!("{builder}.{opening}(&mut {handshake}, CONNECTION_IR_HASH){wait}?"),
+        None => format!("{builder}.unverified()"),
     }
 }

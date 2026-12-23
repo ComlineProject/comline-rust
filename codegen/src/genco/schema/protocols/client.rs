@@ -35,19 +35,20 @@ enum Reach {
 
 
 /// A lockstep protocol's client: `<Proto>Client`, wrapping the runtime's
-/// `Client`, with a method per function.
+/// `Client`, with a method per function. Its own `connect` opens an
+/// unobserved one; `new` takes any.
 pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tokens> {
     let name = format!("{}Client", protocol.name);
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");
     let transport = fcx.mark("Transport");
+    let wire_format = fcx.mark("WireFormat");
     let client = fcx.mark("Client");
     let ok = fcx.mark("Ok");
 
-    let client_ty = match protocol.explicit_envelope() {
-        true => quote!($(&client)<T, W, $(fcx.encoding_type(&protocol.envelope))>),
-        false => quote!($(&client)<T, W>),
-    };
+    // The observer's type comes after the envelope's, so the envelope is
+    // named even when it's the one the runtime defaults to.
+    let client_ty = quote!($(&client)<T, W, $(fcx.encoding_type(&protocol.envelope)), O>);
     let bind_docs = match protocol.no_handshake {
         true => "Bind to the provider. No handshake runs (`@handshake = \"none\"`).",
         false => "Bind + run the connection handshake against the provider.",
@@ -76,20 +77,27 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
 
     Ok(quote! {
         $(&protocol.unverified)
-        pub struct $(&name)<T, W>(pub $(&client_ty));
+        pub struct $(&name)<T, W, O = ()>(pub $(&client_ty));
 
-        impl<T: $(&transport), W: $(fcx.mark("WireFormat"))> $(&name)<T, W> {
+        impl<T: $(&transport), W: $(&wire_format), O: $(fcx.mark("Observer"))> $(&name)<T, W, O> {
+            $(render_docs(Some(&format!(
+                "Call through `client`, connected by hand: one with an observer, say\n\
+                 (`{}::builder(..).observer(..)`).",
+                fcx.mark_text("Client")
+            ))))
             pub fn new(client: $(&client_ty)) -> Self {
                 Self(client)
             }
+            $methods
+        }
 
+        impl<T: $(&transport), W: $(&wire_format)> $(&name)<T, W> {
             $(render_docs(Some(bind_docs)))
             $(render_docs(Some("[`connect`](Self::connect), encoding with `format`.")))
             pub fn connect_with_format(transport: T, format: W) -> $(&result)<Self, $(&runtime_error)> {
                 $envelope
                 $connect
             }
-            $methods
         }
 
         impl<T: $(&transport)> $(&name)<T, $(&format)> {

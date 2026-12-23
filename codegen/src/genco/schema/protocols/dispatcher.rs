@@ -164,12 +164,16 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
             $(render_protocol_number(fcx, protocol))
 
             $(render_provide_docs(protocol))
-            pub fn provide_on<T: $(fcx.mark("Transport")), W: $(&wire_format), F: $(fcx.mark("ConnectionEnvelope"))>(
+            pub fn provide_on<T, W, F, O>(
                 self,
-                conn: &mut $(fcx.mark("Connection"))<T, W, F>,
+                conn: &mut $(fcx.mark("Connection"))<T, W, F, O>,
             ) -> $(&result)<(), $(&runtime_error)>
             where
                 S: 'static,
+                T: $(fcx.mark("Transport")),
+                W: $(&wire_format),
+                F: $(fcx.mark("ConnectionEnvelope")),
+                O: $(fcx.mark("Observer")),
             {
                 conn.provide(Self::PROTOCOL, self)
             }
