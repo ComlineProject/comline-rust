@@ -1211,6 +1211,7 @@ fn linked_req(base: GenerateRequest, name: Option<&str>) -> GenerateRequest {
             package: "shared-types".into(),
             source: comline_codegen::PackageSource::Path("deps/shared-types".into()),
             alias: None,
+            ir_hashes: Default::default(),
         };
         (name.to_string(), package)
     });
@@ -1255,6 +1256,18 @@ fn a_linked_dependency_is_referenced_from_its_own_crate_in_lib_mode() {
         main_rs.contains(&format!("::shared::geo::IR_HASH == {own:#018x},")),
         "got: {main_rs}"
     );
+}
+
+/// The hash the request states is the one its crate has, whatever the schema
+/// hashes to here: this package can call a dependency of `shared` by another
+/// name than `shared` does (generation#225).
+#[test]
+fn a_linked_dependencys_schema_is_checked_by_the_hash_the_request_states() {
+    let mut req = linked_req(lib_req(&[]), Some("shared"));
+    req.linked.get_mut("shared").unwrap().ir_hashes = [("geo".to_string(), 0x1234_5678_9abc_def0)].into();
+    let files = generate_rust(&req).unwrap();
+    let main_rs = &files.iter().find(|f| f.path.to_str().unwrap() == "src/main.rs").unwrap().contents;
+    assert!(main_rs.contains("::shared::geo::IR_HASH == 0x123456789abcdef0,"), "got: {main_rs}");
 }
 
 #[test]
