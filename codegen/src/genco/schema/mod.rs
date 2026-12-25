@@ -186,10 +186,10 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
 }
 
 /// A compile-time check, for each linked dependency the file names, that
-/// each of the dependency's schemas has the IR hash in its crate that it has
-/// in this package: a crate generated from another version of the dependency
-/// fails to build here, with the schema named, rather than with whatever
-/// type no longer fits.
+/// each of the dependency's schemas has the IR hash in its crate that the
+/// dependency was compiled with for this package: a crate generated from
+/// another version of the dependency fails to build here, with the schema
+/// named, rather than with whatever type no longer fits.
 fn render_link_checks(fcx: &FileContext) -> rust::Tokens {
     let req = fcx.ctx.req;
     let mut tokens = rust::Tokens::new();
@@ -214,7 +214,7 @@ fn render_link_checks(fcx: &FileContext) -> rust::Tokens {
             if linked.name != dependency {
                 continue;
             }
-            let hash = format!("{:#018x}", linking::linked_ir_hash(units, &linked.namespace));
+            let hash = format!("{:#018x}", linked.ir_hash(units));
             let message = format!(
                 "`{dependency}` was generated from another version of its schema `{}`: generate it again",
                 linked.namespace

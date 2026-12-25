@@ -158,11 +158,12 @@ mod tests {
     #[test]
     pub fn cargo_toml_is_correct() {
         let package = PackageMeta { name: "foo".into(), version: "0.1.1".into() };
-        let shared = LinkedPackage { package: "shared".into(), source: PackageSource::Path("deps/shared".into()), alias: None };
+        let shared = LinkedPackage { package: "shared".into(), source: PackageSource::Path("deps/shared".into()), alias: None, ir_hashes: Default::default() };
         let base = LinkedPackage {
             package: "acme-base".into(),
             source: PackageSource::Git { url: "https://example.com/base".into(), rev: "abc123".into() },
             alias: None,
+            ir_hashes: Default::default(),
         };
         let args = CargoTomlArgs {
             package: &package,
