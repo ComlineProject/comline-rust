@@ -2669,7 +2669,7 @@ fn datagram3_without_its_facts_is_refused() {
     req.facts = None;
     let err = generate_rust(&req).unwrap_err().to_string();
     assert!(err.contains("the request carries no facts"), "{err}");
-    assert!(err.contains("run `comline build` first"), "{err}");
+    assert!(err.contains("run `comline package build` first"), "{err}");
 
     let err = generate_rust(&chat_request("c2", CHAT_V2, facts.clone(), false))
         .unwrap_err()
