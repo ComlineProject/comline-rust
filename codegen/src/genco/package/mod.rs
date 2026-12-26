@@ -13,10 +13,11 @@
 //! - the docs at the top, telling a user what to implement, serve, dial and
 //!   call;
 //! - the types the connection runs on: the package's `Format`, its
-//!   `Envelope` when it isn't the runtime's default, its `Handshake` when it
-//!   negotiates each protocol separately, and `CONNECTION_IR_HASH`;
+//!   `Envelope`, its `Handshake` when it negotiates each protocol separately,
+//!   the `Connection` itself (and its `ConnectionBuilder`, blocking), and
+//!   `CONNECTION_IR_HASH`;
 //! - `Services` and `ClientServices` ([`services`]);
-//! - `accept`, `serve` and `connect` ([`connect`]);
+//! - `accept`, `serve` and `connect`, and their `_on` forms ([`connect`]);
 //! - when the handshake negotiates each protocol separately, what that needs
 //!   ([`negotiation`]).
 
@@ -91,12 +92,16 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
     let mut reserved: Vec<String> = ["Format", "Connection", "RuntimeError", shape.transport_name()]
         .map(String::from)
         .to_vec();
+    reserved.extend(match shape.asynchronous {
+        true => vec!["ConnectionOptions".to_string()],
+        false => vec!["ConnectionBuilder".to_string(), "Observer".to_string()],
+    });
     if shape.negotiates {
         reserved.extend(
             [shape.peer_name(), "Handshake", "per_protocol", "Negotiation"].map(String::from),
         );
     }
-    if shape.typed {
+    if shape.names_envelope {
         reserved.push("Envelope".into());
     }
     reserved.push("Absent".into());
@@ -155,11 +160,10 @@ pub fn render(ctx: &Context, package: &Package) -> Result<RenderedPackage> {
 struct Shape<'r> {
     asynchronous: bool,
     
-    /// The envelope is passed explicitly: anything but core's default.
-    typed: bool,
-    
-    /// `@handshake = "none"`.
-    unverified: bool,
+    /// The module names the envelope, `Envelope`: any but the one the
+    /// runtime's connection defaults to, and on a blocking connection that
+    /// one too, as the observer's type comes after it.
+    names_envelope: bool,
     
     /// The handshake compares schemas per protocol (`comline.handshake@2`): each end
     /// lists the protocols it provides and calls, and the module builds the
@@ -190,8 +194,7 @@ impl<'r> Shape<'r> {
 
         Self {
             asynchronous: req.async_api,
-            typed: !envelope.is_runtime_default_envelope(true),
-            unverified,
+            names_envelope: !req.async_api || !envelope.is_runtime_default_envelope(true),
             negotiates: !unverified && Encoding::of(&req.wire, &connection.handshake).compares_per_protocol(),
             envelope,
             handshake: (!unverified).then(|| Encoding::of(&req.wire, &connection.handshake)),
@@ -211,6 +214,20 @@ impl<'r> Shape<'r> {
         match self.asynchronous {
             true => "comline_runtime::connection::AsyncConnection",
             false => "comline_runtime::connection::Connection",
+        }
+    }
+
+    /// What a function on any connection of the package's is generic over,
+    /// and that connection's type. A blocking one may have any observer; an
+    /// async one takes none before runtime#158.
+    fn any_connection(&self) -> (rust::Tokens, &'static str) {
+        let transport = self.transport();
+        match self.asynchronous {
+            true => (quote!(T: $transport), "Connection<T>"),
+            false => {
+                let observer = rust::import("comline_runtime::observe", "Observer");
+                (quote!(T: $transport, O: $observer), "Connection<T, O>")
+            },
         }
     }
 
@@ -254,30 +271,38 @@ fn per_protocol(name: &str) -> rust::Import {
 
 
 /// `Format`, `CONNECTION_IR_HASH`, and the `Connection<T>` every signature
-/// below names (and its `Envelope`, on an envelope that isn't the default).
+/// below names, with its `Envelope` ([`Shape::names_envelope`]) and, blocking,
+/// the `ConnectionBuilder` it's opened with.
 fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
     let req = ctx.req;
     let format = shape.format_path();
 
-    let connection = match shape.typed {
-        true => {
-            let encodes = match &shape.format {
-                Some(f) => f.grammar().unwrap_or_default().to_uppercase(),
-                None => "[`Format`]".into(),
-            };
-            quote! {
-                $(schema::render_docs(Some(&format!(
-                    "The package's connection over the transport `T`: what [`accept`] and [`connect`]\n\
-                     return, written `Connection<Tcp>`: {encodes} over [`Envelope`]."
-                ))))
-                pub type Connection<T> = $(shape.conn())<T, $format, Envelope>;
-            }
-        },
-        false => quote! {
+    let encodes = match &shape.format {
+        Some(f) => f.grammar().unwrap_or_default().to_uppercase(),
+        None => "[`Format`]".into(),
+    };
+    let envelope = if shape.names_envelope { "[`Envelope`]" } else { "the default envelope" };
+    let docs = format!(
+        "The package's connection over the transport `T`: what [`accept`] and [`connect`]\n\
+         return, written `Connection<Tcp>`: {encodes} over {envelope}."
+    );
+    let connection = match (shape.asynchronous, shape.names_envelope) {
+        (false, _) => quote! {
+            $(schema::render_docs(Some(&format!("{docs} `O` is the\nobserver watching it, none by default."))))
+            pub type Connection<T, O = ()> = $(shape.conn())<T, $format, Envelope, O>;
+
             $(schema::render_docs(Some(
-                "The package's connection over the transport `T`: what [`accept`] and [`connect`]\n\
-                 return, written `Connection<Tcp>`: [`Format`] over the default envelope."
+                "A [`Connection`] before its handshake, to set an observer on: what [`builder`]\n\
+                 returns, and [`accept_on`], [`serve_on`] and [`connect_on`] open."
             )))
+            pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, $format, Envelope, O>;
+        },
+        (true, true) => quote! {
+            $(schema::render_docs(Some(&docs)))
+            pub type Connection<T> = $(shape.conn())<T, $format, Envelope>;
+        },
+        (true, false) => quote! {
+            $(schema::render_docs(Some(&docs)))
             pub type Connection<T> = $(shape.conn())<T, $format>;
         },
     };
@@ -291,7 +316,7 @@ fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
              checks, so both ends agree on each protocol's number."
         )))
         pub const CONNECTION_IR_HASH: u64 = $(format!("{:#018x}", connections::connection_ir_hash(&req.schemas)));
-        $(if shape.typed {
+        $(if shape.names_envelope {
             $['\n']
             $(schema::render_docs(Some(&format!(
                 "The envelope the package's connection runs on (`{}`).", shape.envelope.name
@@ -364,6 +389,11 @@ fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens 
              the connection back first, for a server that calls the client or serves one call at a time."
         ));
         docs.push(format!("- Dial with [`connect`]`({connect_args})`."));
+        docs.push(format!(
+            "- Watch a connection, for logs or metrics, with an observer set before its handshake: \
+             [`connect_on`]`({})`, and [`serve_on`] and [`accept_on`] the same way.",
+            connect_args.replacen("transport", "builder(transport).observer(..)", 1)
+        ));
     }
 
     // A side provides a subset of its protocols as well as all of them.

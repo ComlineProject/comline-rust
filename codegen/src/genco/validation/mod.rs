@@ -190,12 +190,12 @@ pub fn render_decode_shadow(fcx: &FileContext, ty: &str, members: &[Member], fie
 }
 
 
-/// After a params struct `p` decodes: `stop` the call the way an
-/// undecodable one stops, when its checks fail.
-pub fn render_params_check(stop: rust::Tokens) -> rust::Tokens {
+/// After a params struct `p` decodes: `refuse` the call the way an
+/// undecodable one is refused, when its checks fail.
+pub fn render_params_check(refuse: rust::Tokens) -> rust::Tokens {
     quote! {
         if $RT::Validate::validate_first(&p).is_err() {
-            $stop
+            $refuse;
         }
     }
 }

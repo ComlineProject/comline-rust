@@ -2,6 +2,7 @@
 // For Rust 1.85.0 or later; verified up to 1.99.
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{Call, CallError, ConnectionEnvelope, Dispatch, Fault, Kind, Outcome, Peer, ProtocolNumber, Reply, RuntimeError, WireFormat};
+use comline_runtime::observe::Observer;
 use comline_runtime::transport::Transport;
 use serde::{Deserialize, Serialize};
 
@@ -65,8 +66,8 @@ impl<S: Chat> Dispatch for ChatDispatcher<S> {
             0 => {
                 let p: ChatSendParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -98,12 +99,16 @@ impl<S: Chat> ChatDispatcher<S> {
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
     /// or the peer refused it, as the error's `cause` says. A connection that didn't
     /// negotiate accepts it.
-    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
+    pub fn provide_on<T, W, F, O>(
         self,
-        conn: &mut Connection<T, W, F>,
+        conn: &mut Connection<T, W, F, O>,
     ) -> Result<(), RuntimeError>
     where
         S: 'static,
+        T: Transport,
+        W: WireFormat,
+        F: ConnectionEnvelope,
+        O: Observer,
     {
         conn.provide(Self::PROTOCOL, self)
     }
@@ -187,8 +192,8 @@ impl<S: Events> Dispatch for EventsDispatcher<S> {
             1 => {
                 let p: EventsShownParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -206,7 +211,10 @@ impl<S: Events> Dispatch for EventsDispatcher<S> {
             0 => {
                 let _: () = match peer.format().decode(params) {
                     Ok(unit) => unit,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.ping(peer);
                 Ok(())
@@ -228,12 +236,16 @@ impl<S: Events> EventsDispatcher<S> {
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
     /// or the peer refused it, as the error's `cause` says. A connection that didn't
     /// negotiate accepts it.
-    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
+    pub fn provide_on<T, W, F, O>(
         self,
-        conn: &mut Connection<T, W, F>,
+        conn: &mut Connection<T, W, F, O>,
     ) -> Result<(), RuntimeError>
     where
         S: 'static,
+        T: Transport,
+        W: WireFormat,
+        F: ConnectionEnvelope,
+        O: Observer,
     {
         conn.provide(Self::PROTOCOL, self)
     }

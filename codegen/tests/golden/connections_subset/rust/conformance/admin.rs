@@ -2,6 +2,7 @@
 // For Rust 1.85.0 or later; verified up to 1.99.
 use comline_runtime::connection::Connection;
 use comline_runtime::contract::{Call, ConnectionEnvelope, Dispatch, Kind, Peer, ProtocolNumber, Reply, RuntimeError, WireFormat};
+use comline_runtime::observe::Observer;
 use comline_runtime::transport::Transport;
 use serde::{Deserialize, Serialize};
 
@@ -59,7 +60,7 @@ impl<S: Admin> Dispatch for AdminDispatcher<S> {
         &self,
         call: Kind,
         params: &[u8],
-        _reply: &mut Reply,
+        reply: &mut Reply,
         peer: &mut P,
     ) -> Result<(), RuntimeError> {
         let number = match call {
@@ -70,7 +71,10 @@ impl<S: Admin> Dispatch for AdminDispatcher<S> {
             1 => {
                 let p: AdminKickParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.kick(peer, p.user);
                 Ok(())
@@ -78,7 +82,10 @@ impl<S: Admin> Dispatch for AdminDispatcher<S> {
             0 => {
                 let p: AdminBanParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.ban(peer, p.user);
                 Ok(())
@@ -100,12 +107,16 @@ impl<S: Admin> AdminDispatcher<S> {
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
     /// or the peer refused it, as the error's `cause` says. A connection that didn't
     /// negotiate accepts it.
-    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
+    pub fn provide_on<T, W, F, O>(
         self,
-        conn: &mut Connection<T, W, F>,
+        conn: &mut Connection<T, W, F, O>,
     ) -> Result<(), RuntimeError>
     where
         S: 'static,
+        T: Transport,
+        W: WireFormat,
+        F: ConnectionEnvelope,
+        O: Observer,
     {
         conn.provide(Self::PROTOCOL, self)
     }
@@ -175,7 +186,7 @@ impl<S: Alerts> Dispatch for AlertsDispatcher<S> {
         &self,
         call: Kind,
         params: &[u8],
-        _reply: &mut Reply,
+        reply: &mut Reply,
         peer: &mut P,
     ) -> Result<(), RuntimeError> {
         let number = match call {
@@ -186,7 +197,10 @@ impl<S: Alerts> Dispatch for AlertsDispatcher<S> {
             0 => {
                 let p: AlertsRaisedParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => return Ok(()),
+                    Err(error) => {
+                        reply.dropped(error);
+                        return Ok(());
+                    }
                 };
                 self.0.raised(peer, p.code);
                 Ok(())
@@ -208,12 +222,16 @@ impl<S: Alerts> AlertsDispatcher<S> {
     /// negotiated its protocols and didn't accept this one: this end didn't list it,
     /// or the peer refused it, as the error's `cause` says. A connection that didn't
     /// negotiate accepts it.
-    pub fn provide_on<T: Transport, W: WireFormat, F: ConnectionEnvelope>(
+    pub fn provide_on<T, W, F, O>(
         self,
-        conn: &mut Connection<T, W, F>,
+        conn: &mut Connection<T, W, F, O>,
     ) -> Result<(), RuntimeError>
     where
         S: 'static,
+        T: Transport,
+        W: WireFormat,
+        F: ConnectionEnvelope,
+        O: Observer,
     {
         conn.provide(Self::PROTOCOL, self)
     }

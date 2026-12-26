@@ -70,10 +70,15 @@ const PATHS: &[(&str, &str)] = &[
     ),
     ("Reply", "::comline_runtime::contract::Reply"),
     ("RuntimeError", "::comline_runtime::contract::RuntimeError"),
+    (
+        "SerializationCause",
+        "::comline_runtime::contract::SerializationCause",
+    ),
     ("WireFormat", "::comline_runtime::contract::WireFormat"),
     ("Server", "::comline_runtime::serve::Server"),
 
     ("NoHandshake", "::comline_runtime::handshake::NoHandshake"),
+    ("Observer", "::comline_runtime::observe::Observer"),
     ("Transport", "::comline_runtime::transport::Transport"),
 
     // No encoding's type is here (an envelope, format or handshake): each is

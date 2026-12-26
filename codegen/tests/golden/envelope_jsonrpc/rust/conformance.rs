@@ -4,6 +4,7 @@ use comline_runtime::client::Client;
 use comline_runtime::contract::{Call, CallError, Dispatch, Fault, Kind, Outcome, Reply, RuntimeError, WireFormat};
 use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime::format::Json;
+use comline_runtime::observe::Observer;
 use comline_runtime::serve::Server;
 use comline_runtime::transport::Transport;
 use serde::{Deserialize, Serialize};
@@ -47,8 +48,8 @@ impl<S: Rpc> Dispatch for RpcDispatcher<S> {
             0 => {
                 let p: RpcPingParams = match fmt.decode(params) {
                     Ok(p) => p,
-                    Err(_) => {
-                        reply.fault();
+                    Err(error) => {
+                        reply.failed(error);
                         return Ok(());
                     }
                 };
@@ -85,18 +86,13 @@ impl<S: Rpc> RpcDispatcher<S> {
     }
 }
 
-pub struct RpcClient<T, W>(pub Client<T, W, JsonRpcEnvelope>);
+pub struct RpcClient<T, W, O = ()>(pub Client<T, W, JsonRpcEnvelope, O>);
 
-impl<T: Transport, W: WireFormat> RpcClient<T, W> {
-    pub fn new(client: Client<T, W, JsonRpcEnvelope>) -> Self {
+impl<T: Transport, W: WireFormat, O: Observer> RpcClient<T, W, O> {
+    /// Call through `client`, connected by hand: one with an observer, say
+    /// (`Client::builder(..).observer(..)`).
+    pub fn new(client: Client<T, W, JsonRpcEnvelope, O>) -> Self {
         Self(client)
-    }
-
-    /// Bind + run the connection handshake against the provider.
-    /// [`connect`](Self::connect), encoding with `format`.
-    pub fn connect_with_format(transport: T, format: W) -> Result<Self, RuntimeError> {
-        let envelope = JsonRpcEnvelope;
-        Ok(Self(Client::connect_with_envelope(transport, format, envelope, IR_HASH)?))
     }
 
     pub fn ping(&mut self, n: u32) -> Result<u32, CallError<RpcPingError>> {
@@ -106,6 +102,15 @@ impl<T: Transport, W: WireFormat> RpcClient<T, W> {
             Outcome::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
             Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }
+    }
+}
+
+impl<T: Transport, W: WireFormat> RpcClient<T, W> {
+    /// Bind + run the connection handshake against the provider.
+    /// [`connect`](Self::connect), encoding with `format`.
+    pub fn connect_with_format(transport: T, format: W) -> Result<Self, RuntimeError> {
+        let envelope = JsonRpcEnvelope;
+        Ok(Self(Client::connect_with_envelope(transport, format, envelope, IR_HASH)?))
     }
 }
 
