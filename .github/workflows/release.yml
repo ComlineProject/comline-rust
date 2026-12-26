@@ -1,7 +1,7 @@
 name: Release
 
 # On a pushed `generator-v<version>` tag: build the generator, attest its
-# archives, and attach them to a DRAFT GitHub Release for a human to publish.
+# files, and attach them to a DRAFT GitHub Release for a human to publish.
 # RELEASING.md has the steps, and what each archive holds.
 #
 # A pull request that touches what the build depends on, and a manual run, only
@@ -35,10 +35,11 @@ jobs:
     name: build
     permissions:
       contents: read
-    uses: ComlineProject/.github/.github/workflows/generator-build.yml@11e826b7b440a1e5511e2f7566c4eaa8378eeaf1 # main, no release tag yet
+    uses: ComlineProject/.github/.github/workflows/generator-build.yml@642384ae8ee2e8d822f2ca8faec8196a87261f71 # main, no release tag yet
     with:
       package: comline-codegen-rust
       bin: comline-gen-rust
+      component: comline/rust
 
   attest:
     name: Attest
@@ -61,6 +62,7 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
+            dist/*.json
             dist/*.tar.gz
             dist/*.tar.xz
 
@@ -83,10 +85,10 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          # Each archive against the checksum made where it was built, then all
+          # Each file against the checksum made where it was built, then all
           # of them in one file.
           for each in *.sha256; do sha256sum -c "$each"; done
-          sha256sum comline-gen-rust*.tar.gz comline-gen-rust*.tar.xz > SHA256SUMS
+          sha256sum comline-gen-rust.json comline-gen-rust*.tar.gz comline-gen-rust*.tar.xz > SHA256SUMS
           cat SHA256SUMS
       # A draft: a human reviews the assets and publishes it.
       - name: Create draft release
