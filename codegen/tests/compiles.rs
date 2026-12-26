@@ -2314,6 +2314,197 @@ fn arguments_and_returns_are_checked() {
 }
 "##;
 
+/// Byte arrays wherever a schema can put one: on their own, bounded, optional,
+/// in lists, through aliases, on errors, arguments and returns.
+const BYTE_ARRAYS: &str = r#"
+type Blob = u8[]
+type Byte = u8
+type Short = u8[max 3]
+
+struct Message {
+    body: u8[]
+    short: u8[max 3]
+    optional maybe: u8[]
+    optional maybe_short: Short
+    chunks: u8[][]
+    deep: u8[max 3][][max 2]
+    optional maybe_chunks: Blob[]
+    alias: Blob
+    raw: Byte[]
+    pairs: u8[][2]
+    rgba: u8[4]
+    after: u32
+}
+
+error Rejected {
+    message = "rejected {part}"
+    part: u8[]
+}
+
+protocol Files {
+    function put(name: string, data: u8[], parts: Blob[]) -> u8[] ! Rejected;
+    function all(limit: Byte) -> Short[];
+}
+"#;
+
+/// Byte arrays go to the format in one run, and what's written and read is
+/// what serde writes and reads item by item, in every official format.
+#[test]
+fn byte_arrays_are_encoded_as_serde_encodes_them() {
+    use comline_core::schema::ir::compiler::interpreter::incremental::IncrementalInterpreter;
+    use comline_core::schema::ir::compiler::Compile;
+
+    let req = GenerateRequest {
+        mode: Mode::Lib,
+        schemas: vec![("files".to_string(), IncrementalInterpreter::from_source(BYTE_ARRAYS))],
+        package: PackageMeta {
+            name: "comline-codegen-rust-compiletest".into(),
+            version: "0.0.0".into(),
+        },
+        target: TargetLanguage {
+            language: "rust".into(),
+            version: comline_codegen_rust::LANG_VERSION.into(),
+        },
+        wire_format: "comline.packed@1".into(),
+        external_std: false,
+        validate_on_decode: ValidateOnDecode::Off,
+        async_api: false,
+        wire: comline_codegen::wire::official_for("rust"),
+        facts: None,
+        dependencies: vec![],
+        provenance: Default::default(),
+        linked: Default::default(),
+    };
+    check_generated_crate("byte-arrays", &req, Some(BYTE_ARRAYS_BEHAVIOUR));
+}
+
+const BYTE_ARRAYS_BEHAVIOUR: &str = r##"
+use comline_codegen_rust_compiletest::files::*;
+use comline_runtime::bounds::Measure;
+use comline_runtime::contract::{RuntimeError, WireFormat};
+use comline_runtime::format::{Json, MsgPack, Packed};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+
+/// `Message` with no attributes: every list item by item, and no bounds.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+struct Plain {
+    body: Vec<u8>,
+    short: Vec<u8>,
+    maybe: Option<Vec<u8>>,
+    maybe_short: Option<Vec<u8>>,
+    chunks: Vec<Vec<u8>>,
+    deep: Vec<Vec<Vec<u8>>>,
+    maybe_chunks: Option<Vec<Vec<u8>>>,
+    alias: Vec<u8>,
+    raw: Vec<u8>,
+    pairs: [Vec<u8>; 2],
+    rgba: [u8; 4],
+    after: u32,
+}
+
+fn plain() -> Plain {
+    Plain {
+        body: (0..1000).map(|i| i as u8).collect(),
+        short: vec![1, 200, 3],
+        maybe: Some(vec![128; 300]),
+        maybe_short: Some(vec![]),
+        chunks: vec![vec![], vec![127, 128], vec![255; 20]],
+        deep: vec![vec![vec![1, 2, 3], vec![]], vec![]],
+        maybe_chunks: Some(vec![vec![9; 40]]),
+        alias: vec![0, 255],
+        raw: vec![7],
+        pairs: [vec![1], vec![250, 2]],
+        rgba: [1, 2, 3, 255],
+        after: 70_000,
+    }
+}
+
+fn message(p: Plain) -> Message {
+    Message {
+        body: p.body, short: p.short, maybe: p.maybe, maybe_short: p.maybe_short, chunks: p.chunks, deep: p.deep,
+        maybe_chunks: p.maybe_chunks, alias: p.alias, raw: p.raw, pairs: p.pairs, rgba: p.rgba, after: p.after,
+    }
+}
+
+fn encode<F: WireFormat, T: Serialize>(f: &F, v: &T) -> Result<Vec<u8>, RuntimeError> {
+    let mut body = Vec::new();
+    f.encode(v, &mut body)?;
+    Ok(body)
+}
+
+/// `ours` and `theirs` encode alike, and `ours` reads it back to encode alike again.
+fn alike<A: Serialize + DeserializeOwned, B: Serialize>(ours: &A, theirs: &B) {
+    fn check<F: WireFormat, A: Serialize + DeserializeOwned, B: Serialize>(f: F, ours: &A, theirs: &B) {
+        let bytes = encode(&f, theirs).unwrap();
+        assert!(encode(&f, ours).unwrap() == bytes, "{}", f.name());
+        assert!(encode(&f, &f.decode::<A>(&bytes).unwrap()).unwrap() == bytes, "{}", f.name());
+    }
+    check(Packed, ours, theirs);
+    check(MsgPack, ours, theirs);
+    check(Json, ours, theirs);
+}
+
+#[test]
+fn the_encoding_is_serdes_own() {
+    let none = Plain { maybe: None, maybe_short: None, maybe_chunks: None, body: vec![], ..plain() };
+    for p in [plain(), none] {
+        alike(&message(p.clone()), &p);
+    }
+}
+
+#[test]
+fn an_optional_field_may_be_left_out() {
+    let mut json = serde_json::to_value(plain()).unwrap();
+    for name in ["maybe", "maybe_short", "maybe_chunks"] {
+        json.as_object_mut().unwrap().remove(name);
+    }
+    let m: Message = Json.decode(json.to_string().as_bytes()).unwrap();
+    assert!(m.maybe.is_none() && m.maybe_short.is_none() && m.maybe_chunks.is_none());
+}
+
+#[test]
+fn bounds_hold_both_ways() {
+    let over = [
+        Plain { short: vec![0; 4], ..plain() },
+        Plain { maybe_short: Some(vec![0; 4]), ..plain() },
+        Plain { deep: vec![vec![vec![0; 4]]], ..plain() },
+        Plain { deep: vec![vec![]; 3], ..plain() },
+    ];
+    fn check<F: WireFormat>(f: F, over: &[Plain]) {
+        let items = RuntimeError::BoundExceeded { measure: Measure::Items };
+        for p in over {
+            assert_eq!(encode(&f, &message(p.clone())).unwrap_err(), items);
+            assert_eq!(f.decode::<Message>(&encode(&f, p).unwrap()).unwrap_err(), items);
+        }
+    }
+    check(Packed, &over);
+    check(MsgPack, &over);
+    check(Json, &over);
+}
+
+#[test]
+fn errors_arguments_and_returns_too() {
+    #[derive(Serialize)]
+    struct Part { part: Vec<u8> }
+    alike(&Rejected { part: vec![1, 200] }, &Part { part: vec![1, 200] });
+
+    #[derive(Serialize)]
+    struct Put { name: &'static str, data: Vec<u8>, parts: Vec<Vec<u8>> }
+    let theirs = Put { name: "n", data: vec![1, 200], parts: vec![vec![3, 255], vec![]] };
+    let ours = FilesPutParams { name: "n", data: theirs.data.clone(), parts: theirs.parts.clone() };
+    for (ours, theirs) in [
+        (encode(&Packed, &ours), encode(&Packed, &theirs)),
+        (encode(&MsgPack, &ours), encode(&MsgPack, &theirs)),
+        (encode(&Json, &ours), encode(&Json, &theirs)),
+    ] {
+        assert_eq!(ours.unwrap(), theirs.unwrap());
+    }
+
+    alike(&__FilesPutReturn(vec![1, 200]), &vec![1u8, 200]);
+    alike(&__FilesAllReturn(vec![vec![1, 200], vec![]]), &vec![vec![1u8, 200], vec![]]);
+}
+"##;
+
 // ── comline.call@3 + comline.handshake@2, end to end ─────────────────────────────────────
 
 /// Version 0.1.0 of a package choosing `comline.call@3` and `comline.handshake@2`.
