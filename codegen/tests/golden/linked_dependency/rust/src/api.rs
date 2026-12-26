@@ -18,7 +18,7 @@ pub struct Marker {
 }
 
 const _: () = assert!(
-    ::localdeps::GENERATION_FINGERPRINT == 0x050cb13955d19881,
+    ::localdeps::GENERATION_FINGERPRINT == 0x17f97c545c406a1c,
     "`localdeps` was generated differently from this package (another generator release, or other options): generate them alike",
 );
 const _: () = assert!(
