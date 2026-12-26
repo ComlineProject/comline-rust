@@ -64,8 +64,8 @@ pub fn render_params_structs(fcx: &FileContext, protocol: &Protocol) -> Result<r
 }
 
 
-/// A transparent wrapper per function whose return has bounds, which checks
-/// them on the wire.
+/// A transparent wrapper per function whose return has bounds or holds a byte
+/// array, for the attribute its value goes through.
 pub fn render_return_wrappers(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
     let mut tokens = rust::Tokens::new();
 
@@ -73,7 +73,7 @@ pub fn render_return_wrappers(fcx: &FileContext, protocol: &Protocol) -> rust::T
         let Some((wrapper, attribute)) = &f.ret_bounds else { continue };
         quote_in! { tokens =>
             $(render_docs(Some(&format!(
-                "What [`{}`]'s `{}` returns, checked against its bounds on the wire.", protocol.name, f.method
+                "What [`{}`]'s `{}` returns, as it's checked and encoded on the wire.", protocol.name, f.method
             ))))
             #[doc(hidden)]
             #[derive(Debug, $(fcx.mark("Serialize")), $(fcx.mark("Deserialize")))]

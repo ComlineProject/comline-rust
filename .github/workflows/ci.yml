@@ -17,10 +17,10 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The toolchain matrix (stable, beta, nightly), the same build and tests on
-  # the other platforms (core#9), and a stable canary on ubuntu-26.04 that may
-  # fail without failing the run. The reusable workflow's own jobs set the
-  # runner, the timeouts and the pinned actions.
+  # The build and tests on stable, the same on the other platforms (core#9), and
+  # a canary on ubuntu-26.04 that may fail without failing the run. The reusable
+  # workflow's own jobs set the runner, the timeouts and the pinned actions.
+  # toolchains.yml tests beta, nightly and Apple silicon.
   #
   # `extra-setup` runs in every one of those jobs before the build: the
   # check that std-extra/ matches a fresh regen used to run on every platform,
@@ -29,11 +29,13 @@ jobs:
     name: rust
     permissions:
       contents: read
-    uses: ComlineProject/.github/.github/workflows/rust-ci.yml@797d473553d7f2fc50895bb2573acb83ac63c7cb # main, no release tag yet
+    uses: ComlineProject/.github/.github/workflows/rust-ci.yml@1b17b628f69d8a613507009f25db731fea19bb4d # main, no release tag yet
     with:
-      extra-setup: cargo run -p xtask -- --check
+      build-args: --locked
+      test-args: --locked
+      extra-setup: cargo run --locked -p xtask -- --check
 
-  # The generator as a WASI module, which the CLI runs under wasmtime.
+  # The generator as a WASI module, which the CLI runs.
   # `comline-codegen` takes comline-core with `default-features = false`
   # (the IR only), so the parser and its tree-sitter dependency stay out of
   # this build (core#144). In the wasm CI image (stable 1.99.1, both wasm
@@ -50,7 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo build --verbose -p comline-codegen-rust --bin comline-gen-rust --target wasm32-wasip1
+      - run: cargo build --locked --verbose -p comline-codegen-rust --bin comline-gen-rust --target wasm32-wasip1
 
   # Generated crates must build on the oldest toolchain the generator
   # registers at (`LANG_VERSION`). The tests run on stable (1.99.1, in the
@@ -69,7 +71,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.85.0 --profile minimal
-      - run: cargo test --verbose -p comline-codegen-rust --test compiles
+      - run: cargo test --locked --verbose -p comline-codegen-rust --test compiles
         env:
           COMLINE_RUST_TOOLCHAIN: 1.85.0
 
@@ -95,4 +97,4 @@ jobs:
         with:
           toolchain: 1.99.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo run -p xtask -- --check-pin
+      - run: cargo run --locked -p xtask -- --check-pin

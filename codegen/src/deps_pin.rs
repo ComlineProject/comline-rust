@@ -14,12 +14,13 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// (runtime#172), `Handshake { cause }` (#173), `Encode { cause }` and
 /// `Decode { cause }` (#178) and `Unavailable { cause }` (#179). Async
 /// handles are strong or weak (#174): the last strong `AsyncHandle` owns the
-/// connection and ends it when dropped.
+/// connection and ends it when dropped. `bounds` hands byte arrays over in
+/// one run (#232).
 ///
 /// And blocking connections, clients and servers take an `Observer`
 /// (runtime#182): it's the last type parameter of each, and `Reply` and
 /// `Answer` keep why a call was refused for it (`failed`, `dropped`).
-pub const RUNTIME_REV: &str = "5af72ecf8d7113104e37cd5f9622ce71187094ee";
+pub const RUNTIME_REV: &str = "1f80db480cb2e03e37c57cf7a89ed8580c0722ab";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of
@@ -29,5 +30,5 @@ pub const RUNTIME_REV: &str = "5af72ecf8d7113104e37cd5f9622ce71187094ee";
 pub const STD_GIT: &str = "https://github.com/ComlineProject/comline-rust";
 
 //
-pub const STD_REV: &str = "65f84a66d921bb59fe3734b50118f77410b27603";
+pub const STD_REV: &str = "77819178ddc4850843c24a225f509e77777459ef";
 

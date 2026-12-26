@@ -99,6 +99,7 @@ fn the_binary_describes_the_rust_generator() {
     };
     assert_eq!(d.languages.len(), 1);
     assert_eq!(d.languages[0].id, "rust");
+    assert_eq!(d.languages[0].version, env!("CARGO_PKG_VERSION"));
     assert_eq!(d.languages[0].versions.floor, VERSIONS.floor);
 }
 

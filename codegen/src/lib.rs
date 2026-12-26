@@ -133,6 +133,7 @@ fn parts(req: &comline_codegen::GenerateRequest) -> std::collections::BTreeMap<S
 pub const GENERATOR: Generator = Generator {
     language: "rust",
     ext: "rs",
+    version: env!("CARGO_PKG_VERSION"),
     generate: generate_rust,
     support: SUPPORT,
     versions: VERSIONS,
