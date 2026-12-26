@@ -14,8 +14,9 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// (runtime#172), `Handshake { cause }` (#173), `Encode { cause }` and
 /// `Decode { cause }` (#178) and `Unavailable { cause }` (#179). Async
 /// handles are strong or weak (#174): the last strong `AsyncHandle` owns the
-/// connection and ends it when dropped.
-pub const RUNTIME_REV: &str = "35c8579f7159af4e463105c61b8d484d633309eb";
+/// connection and ends it when dropped. `bounds` hands byte arrays over in
+/// one run (#232).
+pub const RUNTIME_REV: &str = "1f80db480cb2e03e37c57cf7a89ed8580c0722ab";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of

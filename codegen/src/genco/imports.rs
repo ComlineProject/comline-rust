@@ -179,6 +179,19 @@ pub fn qualified(req: &GenerateRequest, from: &str, name: &str) -> Option<String
 }
 
 
+/// Which schema declares the type the schema `from` writes as `name`, and as
+/// what: another's, by the name an import binds or by its full path. `None`
+/// for a name of the schema's own.
+pub fn origin(req: &GenerateRequest, from: &str, name: &str) -> Option<Origin> {
+    if name.contains("::") {
+        return resolve(req, from, name);
+    }
+    let (_, units) = req.schemas.iter().find(|(namespace, _)| same_namespace(namespace, from))?;
+    let (_, import) = schema_import_leaves(units).find(|(bound, _)| bound == name)?;
+    resolve(req, from, import)
+}
+
+
 /// Which schema the import `path` (`geo::Point`) in the schema `from` names.
 ///
 /// A dependency's schemas are in the request under the dependency's name

@@ -235,9 +235,10 @@ dependencies = [
 [[package]]
 name = "comline-runtime"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/runtime?rev=35c8579f7159af4e463105c61b8d484d633309eb#35c8579f7159af4e463105c61b8d484d633309eb"
+source = "git+https://github.com/ComlineProject/runtime?rev=1f80db480cb2e03e37c57cf7a89ed8580c0722ab#1f80db480cb2e03e37c57cf7a89ed8580c0722ab"
 dependencies = [
  "bytemuck",
+ "portable-atomic",
  "rmp",
  "rmp-serde",
  "serde",
@@ -671,6 +672,12 @@ name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+
+[[package]]
+name = "portable-atomic"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
 name = "potential_utf"
