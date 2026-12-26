@@ -156,7 +156,7 @@ source = "git+https://github.com/ComlineProject/specification?rev=a9f9485169d90e
 [[package]]
 name = "comline-codegen"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/generation?rev=62e452bf4d3eee0d556170210cc6f1d7a50bf51f#62e452bf4d3eee0d556170210cc6f1d7a50bf51f"
+source = "git+https://github.com/ComlineProject/generation?rev=8002ec51cf464c9ac3ee63d9955064b8664da238#8002ec51cf464c9ac3ee63d9955064b8664da238"
 dependencies = [
  "blake3",
  "comline-core",
@@ -185,7 +185,7 @@ dependencies = [
 [[package]]
 name = "comline-conformance"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/generation?rev=62e452bf4d3eee0d556170210cc6f1d7a50bf51f#62e452bf4d3eee0d556170210cc6f1d7a50bf51f"
+source = "git+https://github.com/ComlineProject/generation?rev=8002ec51cf464c9ac3ee63d9955064b8664da238#8002ec51cf464c9ac3ee63d9955064b8664da238"
 dependencies = [
  "comline-codegen",
  "comline-core",
