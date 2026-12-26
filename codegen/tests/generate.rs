@@ -179,6 +179,7 @@ fn code_mode_generates_enum_and_protocol() {
     assert!(src.contains(r#"pub const USER_SERVICE_CALLS: &[&str] = &["get_user"];"#));
     // dispatcher + client stub
     assert!(src.contains("impl<S: UserService> Dispatch for UserServiceDispatcher<S>"));
+    assert!(src.contains("impl<T: Transport, W: WireFormat, O: Observer> UserServiceClient<T, W, O>"));
     assert!(src.contains("impl<T: Transport, W: WireFormat> UserServiceClient<T, W>"));
     assert!(src.contains(
         "pub fn get_user(&mut self, id: i32) -> Result<User, CallError<UserServiceGetUserError>>"
@@ -450,7 +451,7 @@ fn envelope_annotation_selects_jsonrpc_for_the_connect_and_serve_helpers() {
     // the client wraps a `Client` pinned to the JSON-RPC envelope
     // (imported, not spelled out in every signature)
     assert!(src.contains("use comline_runtime::envelope::JsonRpcEnvelope;\n"), "{src}");
-    assert!(src.contains("pub struct RpcClient<T, W>(pub Client<T, W, JsonRpcEnvelope>);"));
+    assert!(src.contains("pub struct RpcClient<T, W, O = ()>(pub Client<T, W, JsonRpcEnvelope, O>);"));
     // connect / serve pass the envelope explicitly
     assert!(src.contains("let envelope = JsonRpcEnvelope;"));
     assert!(src
@@ -618,7 +619,7 @@ fn a_third_party_envelope_and_format_use_their_mapped_types() {
     );
     assert!(lib.contains("use acme_encodings::LinesEnvelope;\n"), "{lib}");
     assert!(lib.contains("let envelope = LinesEnvelope;"), "{lib}");
-    assert!(lib.contains("Client<T, W, LinesEnvelope>"), "{lib}");
+    assert!(lib.contains("Client<T, W, LinesEnvelope, O>"), "{lib}");
     // `lib` output depends on the crate the mapping names, once.
     let manifest = file("Cargo.toml");
     assert_eq!(
@@ -718,12 +719,13 @@ fn datagram1_keeps_the_lockstep_client_and_server() {
         .contents;
 
     assert!(!src.contains("JsonRpcEnvelope"));
-    assert!(!src.contains("Envelope,")); // trait not imported
+    assert!(!src.contains(" Envelope,")); // trait not imported
     assert!(
         src.contains("pub type Format = comline_runtime::format::Packed;"),
         "{src}"
     );
-    assert!(src.contains("pub struct RpcClient<T, W>(pub Client<T, W>);"));
+    // The default envelope is named all the same: the observer comes after it.
+    assert!(src.contains("pub struct RpcClient<T, W, O = ()>(pub Client<T, W, Call1Envelope, O>);"));
     assert!(
         src.contains("        self.serve_with_format(transport, Format::default())\n"),
         "{src}"
@@ -750,15 +752,15 @@ fn datagram1_keeps_the_lockstep_client_and_server() {
     );
 }
 
+/// Params that don't decode: the reply records why (comline-rust#196), which
+/// stays on this side. The caller hears a fault, or for a one-way call, which
+/// has no response frame, nothing.
 #[test]
-fn an_all_one_way_protocol_leaves_the_dispatch_reply_param_unbound() {
-    let proto = FrozenUnit::Protocol(unit_items::Protocol {
-        docstring: "Bus".to_string(),
-        parameters: vec![],
-        name: "Bus".to_string(),
-        functions: vec![FrozenUnit::Function(unit_items::Function {
+fn a_dispatcher_keeps_why_it_refused_params() {
+    let function = |name: &str, one_way: bool| {
+        FrozenUnit::Function(unit_items::Function {
             docstring: String::new(),
-            name: "emit".to_string(),
+            name: name.to_string(),
             parameters: vec![],
             arguments: vec![FrozenArgument {
                 name: "topic".to_string(),
@@ -766,19 +768,53 @@ fn an_all_one_way_protocol_leaves_the_dispatch_reply_param_unbound() {
                 span: (0, 0),
                 parameters: vec![],
             }],
-            _return: None,
+            _return: (!one_way).then_some(TypeRef::Unit),
             throws: vec![],
             span: (0, 0),
-        })],
-        span: (0, 0),
-    });
-    let schemas = vec![("bus".to_string(), lockstep(vec![proto]))];
-    let src = generate_rust(&code_req(&schemas))
-        .unwrap()
-        .remove(0)
-        .contents;
-    assert!(src.contains("_reply: &mut Reply,"));
-    assert!(!src.contains("\n        reply: &mut Reply,"));
+        })
+    };
+    let source = |functions: Vec<FrozenUnit>, on_connection: bool, async_api: bool| {
+        let units = vec![FrozenUnit::Protocol(unit_items::Protocol {
+            docstring: "Bus".to_string(),
+            parameters: vec![],
+            name: "Bus".to_string(),
+            functions,
+            span: (0, 0),
+        })];
+        let units = if on_connection { units } else { lockstep(units) };
+        let schemas = vec![("bus".to_string(), units)];
+        let req = GenerateRequest { async_api, ..code_req(&schemas) };
+        generate_rust(&req)
+            .unwrap()
+            .into_iter()
+            .find(|f| f.path.ends_with("bus.rs"))
+            .unwrap()
+            .contents
+    };
+    let recorded = |how: &str| {
+        format!(
+            "                    Err(error) => {{\n                        reply.{how}(error);\n\
+             \x20                       return Ok(());\n                    }}\n"
+        )
+    };
+
+    for on_connection in [false, true] {
+        let src = source(vec![function("ask", false), function("emit", true)], on_connection, false);
+        assert_eq!(src.matches(&recorded("failed")).count(), 1, "{src}");
+        assert_eq!(src.matches(&recorded("dropped")).count(), 1, "{src}");
+        assert!(!src.contains("Err(_)"), "{src}");
+
+        // One-way calls only: `reply` is used all the same.
+        let src = source(vec![function("emit", true)], on_connection, false);
+        assert!(src.contains(&recorded("dropped")), "{src}");
+        assert!(!src.contains("_reply"), "{src}");
+    }
+
+    // Async, the answer returned says it.
+    let src = source(vec![function("ask", false), function("emit", true)], true, true);
+    assert!(src.contains("Err(error) => return Ok(Answer::failed(error)),"), "{src}");
+    assert!(src.contains("Err(error) => return Ok(Answer::dropped(error)),"), "{src}");
+    assert!(!src.contains("Err(_)"), "{src}");
 }
 
 #[test]
@@ -2042,7 +2078,7 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
     let doc = "/// **Unverified:** gives up schema agreement and wire agreement.\n\
                /// Reason given: the 2009 gateway\n";
     assert!(src.contains(&format!("{doc}pub struct GateDispatcher<S>(pub S);")));
-    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W>")));
+    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W, O = ()>")));
 
     let rpc = generate(Some("jsonrpc"));
     assert!(rpc.contains(
@@ -2089,7 +2125,7 @@ fn unverified_docs_render_the_frozen_reasons_not_a_handshake() {
 
     let src = unverified_gate(ConfigValue::Str(reason.into()), vec![Guarantee::BoundedSize]);
     let doc = format!("/// **Unverified:** gives up bounded size.\n/// Reason given: {reason}\n");
-    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W>")), "{src}");
+    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W, O = ()>")), "{src}");
     assert!(!src.contains("(handshake"), "{src}");
 
     let src = unverified_gate(ConfigValue::Str("lines has no vectors".into()), vec![Guarantee::WireConformance]);
@@ -2114,7 +2150,7 @@ fn a_keyed_unverified_renders_each_guarantees_reason() {
     let doc = "/// **Unverified:** gives up schema agreement and bounded size.\n\
                /// Reason given for schema agreement: the gateway predates Comline\n\
                /// Reason given for bounded size: the uploader streams\n";
-    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W>")), "{src}");
+    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W, O = ()>")), "{src}");
 }
 
 #[test]
@@ -2208,7 +2244,7 @@ fn async_makes_a_connection_protocol_async() {
         ..code_req(&schemas)
     };
     let src = generate_rust(&lockstep).unwrap().remove(0).contents;
-    assert!(src.contains("pub struct RpcClient<T, W>"));
+    assert!(src.contains("pub struct RpcClient<T, W, O = ()>"));
     assert!(!src.contains("Async"), "{src}");
 }
 

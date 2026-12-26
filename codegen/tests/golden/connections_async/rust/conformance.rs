@@ -49,7 +49,7 @@ impl<S: Chat> AsyncDispatch for ChatAsyncDispatcher<S> {
             0 => {
                 let p: ChatSendParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => return Ok(Answer::fault()),
+                    Err(error) => return Ok(Answer::failed(error)),
                 };
                 match self.0.send(peer, p.n).await {
                     Ok(value) => {
@@ -151,7 +151,7 @@ impl<S: Events> AsyncDispatch for EventsAsyncDispatcher<S> {
             0 => {
                 let p: EventsShownParams = match peer.format().decode(params) {
                     Ok(p) => p,
-                    Err(_) => return Ok(Answer::fault()),
+                    Err(error) => return Ok(Answer::failed(error)),
                 };
                 match self.0.shown(peer, p.n).await {
                     Ok(value) => {
@@ -166,7 +166,7 @@ impl<S: Events> AsyncDispatch for EventsAsyncDispatcher<S> {
             1 => {
                 let _: () = match peer.format().decode(params) {
                     Ok(unit) => unit,
-                    Err(_) => return Ok(Answer::none()),
+                    Err(error) => return Ok(Answer::dropped(error)),
                 };
                 self.0.ping(peer).await;
                 Ok(Answer::none())

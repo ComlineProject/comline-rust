@@ -63,7 +63,7 @@ pub fn render_absent(package: &Package, shape: &Shape) -> rust::Tokens {
 /// One trait per protocol, with the two ways to fill its slot: its
 /// implementor, or `Absent`.
 pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
-    let transport = shape.transport();
+    let (any, conn) = shape.any_connection();
     let result = quote!(Result<(), $(runtime_error())>);
     let entry_ty = quote!(Option<$(per_protocol("ProtocolEntry"))<'static>>);
 
@@ -106,14 +106,14 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
                     $(render_docs(Some("Its entry in the protocols the handshake lists, when something provides it.")))
                     const ENTRY: $(&entry_ty);
                 })
-                fn provide<T: $(&transport)>(self, conn: &mut Connection<T>) -> $(&result);
+                fn provide<$(&any)>(self, conn: &mut $conn) -> $(&result);
             }
 
             impl $(&slot) for Absent {
                 $(if shape.negotiates {
                     const ENTRY: $(&entry_ty) = None;
                 })
-                fn provide<T: $(&transport)>(self, _conn: &mut Connection<T>) -> $(&result) {
+                fn provide<$(&any)>(self, _conn: &mut $conn) -> $(&result) {
                     Ok(())
                 }
             }
@@ -122,7 +122,7 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
                 $(if shape.negotiates {
                     const ENTRY: $(&entry_ty) = Some($(&entry));
                 })
-                fn provide<T: $(&transport)>(self, conn: &mut Connection<T>) -> $(&result) {
+                fn provide<$(&any)>(self, conn: &mut $conn) -> $(&result) {
                     $refused
                     $(format!("{path}{dispatcher}"))(self).provide_on(conn)
                 }
@@ -172,7 +172,7 @@ impl<'p> Side<'p> {
             .reserved
             .iter()
             .map(String::as_str)
-            .chain(["T", "P", "Services", "ClientServices", "Option", "Some", "None", "Result", "Ok", "Err", "Vec", "String", "Box"])
+            .chain(["T", "O", "P", "Services", "ClientServices", "Option", "Some", "None", "Result", "Ok", "Err", "Vec", "String", "Box"])
             .collect();
         let generics = provided
             .iter()
@@ -206,6 +206,7 @@ impl<'p> Side<'p> {
     /// The struct, its constructors, a `with_` per field, and `provide_on`.
     pub fn render(&self, package: &Package, shape: &Shape) -> rust::Tokens {
         let ty = self.ty;
+        let (any, conn) = shape.any_connection();
         let generics = self.generics();
         let absent = vec!["Absent"; self.provided.len()].join(", ");
         let fields: Vec<String> = self.provided.iter().map(|p| ident(&p.field)).collect();
@@ -284,7 +285,7 @@ impl<'p> Side<'p> {
 
             impl<$(self.bounds())> $ty<$(&generics)> {
                 $(render_docs(Some(&provide_docs)))
-                pub fn provide_on<T: $(shape.transport())>(self, conn: &mut Connection<T>) -> Result<(), $(runtime_error())> {
+                pub fn provide_on<$any>(self, conn: &mut $conn) -> Result<(), $(runtime_error())> {
                     $(for (p, field) in self.provided.iter().zip(&fields) => $(slot_of(p))::provide(self.$field, conn)?;$['\r'])
                     Ok(())
                 }

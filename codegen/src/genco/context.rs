@@ -234,6 +234,18 @@ impl<'c, 'r> FileContext<'c, 'r> {
         }
     }
 
+    /// The name of a type parameter: `name`, or where the schema declares a
+    /// type or a protocol like it, one that's free (`T_`). A parameter hides
+    /// what has its name from the item it's on, which names the protocol's
+    /// trait or the schema's types.
+    pub fn type_param(&self, name: &str) -> String {
+        let mut param = name.to_string();
+        while self.taken.contains(&param) {
+            param.push('_');
+        }
+        param
+    }
+
     /// The type `encoding` maps to, noting that the file names it, so a
     /// `lib` crate depends on the crate it comes from. Every encoding type
     /// is reached through here.

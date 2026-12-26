@@ -6,6 +6,7 @@
 //! - Implement the trait of each protocol the client provides: `conformance::Events`.
 //! - Serve with [`serve`]`(transport, Services { chat: .. })`, which serves every call until the peer leaves. [`accept`] hands the connection back first, for a server that calls the client or serves one call at a time.
 //! - Dial with [`connect`]`(transport, ClientServices { events: .. })`.
+//! - Watch a connection, for logs or metrics, with an observer set before its handshake: [`connect_on`]`(builder(transport).observer(..), ClientServices { events: .. })`, and [`serve_on`] and [`accept_on`] the same way.
 //! - To provide only some of a side's protocols, start from `Services::new().with_chat(..)` or `ClientServices::new().with_events(..)` and add each with its `with_` method, or write [`Absent`] in the fields left out. The connection then has a dispatcher for those only.
 //! - Call the server from the dialling side: `ChatSender::new(&mut conn).send(..)`.
 //! - Call the client from the accepting side, on the connection [`accept`] returns or the peer a handler is given: `EventsSender::new(&mut conn).shown(..)`.
@@ -13,6 +14,7 @@
 //! [`Connection<T>`](Connection) names the connection over a transport `T`, written `Connection<Tcp>`; [`Format`] is the package's wire format.
 
 use comline_runtime::contract::RuntimeError;
+use comline_runtime::observe::Observer;
 use comline_runtime::transport::Transport;
 
 /// The package's wire format (`wire.format`).
@@ -22,9 +24,17 @@ pub type Format = comline_runtime::format::Packed;
 /// checks, so both ends agree on each protocol's number.
 pub const CONNECTION_IR_HASH: u64 = 0xb97e34b203ec1425;
 
+/// The envelope the package's connection runs on (`comline.call@2`).
+pub type Envelope = comline_runtime::contract::Call2Envelope;
+
 /// The package's connection over the transport `T`: what [`accept`] and [`connect`]
-/// return, written `Connection<Tcp>`: [`Format`] over the default envelope.
-pub type Connection<T> = comline_runtime::connection::Connection<T, Format>;
+/// return, written `Connection<Tcp>`: [`Format`] over [`Envelope`]. `O` is the
+/// observer watching it, none by default.
+pub type Connection<T, O = ()> = comline_runtime::connection::Connection<T, Format, Envelope, O>;
+
+/// A [`Connection`] before its handshake, to set an observer on: what [`builder`]
+/// returns, and [`accept_on`], [`serve_on`] and [`connect_on`] open.
+pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;
 
 /// A protocol left out of [`Services`] or [`ClientServices`]: it isn't provided,
 /// and the connection has no dispatcher for it.
@@ -34,17 +44,17 @@ pub struct Absent;
 /// What provides `conformance::Chat` in [`Services`]: its trait's implementor, or [`Absent`].
 #[doc(hidden)]
 pub trait ProvideConformanceChat {
-    fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError>;
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
 }
 
 impl ProvideConformanceChat for Absent {
-    fn provide<T: Transport>(self, _conn: &mut Connection<T>) -> Result<(), RuntimeError> {
+    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
         Ok(())
     }
 }
 
 impl<P: crate::conformance::Chat + 'static> ProvideConformanceChat for P {
-    fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError> {
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
         crate::conformance::ChatDispatcher(self).provide_on(conn)
     }
 }
@@ -52,17 +62,17 @@ impl<P: crate::conformance::Chat + 'static> ProvideConformanceChat for P {
 /// What provides `conformance::Events` in [`ClientServices`]: its trait's implementor, or [`Absent`].
 #[doc(hidden)]
 pub trait ProvideConformanceEvents {
-    fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError>;
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
 }
 
 impl ProvideConformanceEvents for Absent {
-    fn provide<T: Transport>(self, _conn: &mut Connection<T>) -> Result<(), RuntimeError> {
+    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
         Ok(())
     }
 }
 
 impl<P: crate::conformance::Events + 'static> ProvideConformanceEvents for P {
-    fn provide<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError> {
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
         crate::conformance::EventsDispatcher(self).provide_on(conn)
     }
 }
@@ -101,7 +111,7 @@ impl<Chat> Services<Chat> {
 impl<Chat: ProvideConformanceChat> Services<Chat> {
     /// Provide every protocol given on `conn`: the peer's calls to them come here.
     /// The protocols left [`Absent`] aren't provided.
-    pub fn provide_on<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError> {
+    pub fn provide_on<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
         ProvideConformanceChat::provide(self.chat, conn)?;
         Ok(())
     }
@@ -141,10 +151,17 @@ impl<Events> ClientServices<Events> {
 impl<Events: ProvideConformanceEvents> ClientServices<Events> {
     /// Provide every protocol given on `conn`: the peer's calls to them come here.
     /// The protocols left [`Absent`] aren't provided.
-    pub fn provide_on<T: Transport>(self, conn: &mut Connection<T>) -> Result<(), RuntimeError> {
+    pub fn provide_on<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
         ProvideConformanceEvents::provide(self.events, conn)?;
         Ok(())
     }
+}
+
+/// The package's connection over `transport`, not open yet. Give it an
+/// observer with `.observer(..)`, then open it with [`accept_on`],
+/// [`serve_on`] or [`connect_on`].
+pub fn builder<T: Transport>(transport: T) -> ConnectionBuilder<T> {
+    comline_runtime::connection::Connection::builder(transport, Format::default(), comline_runtime::contract::Call2Envelope)
 }
 
 /// Accept a connection over `transport`: run the handshake, then provide
@@ -152,21 +169,39 @@ impl<Events: ProvideConformanceEvents> ClientServices<Events> {
 /// served, for a server that calls the client first, or serves one call at
 /// a time.
 pub fn accept<T: Transport, Chat: ProvideConformanceChat>(transport: T, services: Services<Chat>) -> Result<Connection<T>, RuntimeError> {
-    let mut conn = comline_runtime::connection::Connection::accept(transport, Format::default(), CONNECTION_IR_HASH)?;
+    accept_on(builder(transport), services)
+}
+
+/// [`accept`], over a connection set up with [`builder`].
+pub fn accept_on<T: Transport, O: Observer, Chat: ProvideConformanceChat>(builder: ConnectionBuilder<T, O>, services: Services<Chat>) -> Result<Connection<T, O>, RuntimeError> {
+    let mut conn = builder.accept(&mut comline_runtime::handshake::Handshake1, CONNECTION_IR_HASH)?;
     services.provide_on(&mut conn)?;
     Ok(conn)
 }
 
 /// [`accept`], then serve every call until the peer leaves.
 pub fn serve<T: Transport, Chat: ProvideConformanceChat>(transport: T, services: Services<Chat>) -> Result<(), RuntimeError> {
-    accept(transport, services)?.serve()
+    serve_on(builder(transport), services)
+}
+
+/// [`serve`], over a connection set up with [`builder`].
+///
+/// The observer goes when the connection ends: lend it, with
+/// `.observer(&mut observer)`, to read it afterwards.
+pub fn serve_on<T: Transport, O: Observer, Chat: ProvideConformanceChat>(builder: ConnectionBuilder<T, O>, services: Services<Chat>) -> Result<(), RuntimeError> {
+    accept_on(builder, services)?.serve()
 }
 
 /// Dial over `transport`: run the handshake, then provide every protocol in
 /// `services`, which the server calls. Call the server's protocols through
 /// their senders.
 pub fn connect<T: Transport, Events: ProvideConformanceEvents>(transport: T, services: ClientServices<Events>) -> Result<Connection<T>, RuntimeError> {
-    let mut conn = comline_runtime::connection::Connection::connect(transport, Format::default(), CONNECTION_IR_HASH)?;
+    connect_on(builder(transport), services)
+}
+
+/// [`connect`], over a connection set up with [`builder`].
+pub fn connect_on<T: Transport, O: Observer, Events: ProvideConformanceEvents>(builder: ConnectionBuilder<T, O>, services: ClientServices<Events>) -> Result<Connection<T, O>, RuntimeError> {
+    let mut conn = builder.connect(&mut comline_runtime::handshake::Handshake1, CONNECTION_IR_HASH)?;
     services.provide_on(&mut conn)?;
     Ok(conn)
 }

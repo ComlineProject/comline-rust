@@ -108,7 +108,7 @@ pub fn generate_rust(req: &comline_codegen::GenerateRequest) -> eyre::Result<Vec
 /// What this generator bumps when its output for the same request changes
 /// shape, so crates it generated before can't be linked as if they matched
 /// (generation#180). A release that leaves the output alone keeps it.
-pub const API_REVISION: u32 = 1;
+pub const API_REVISION: u32 = 2;
 
 /// The parts of its generation fingerprint beyond the request's options:
 /// the `comline-runtime` revision a crate it generates depends on, and the

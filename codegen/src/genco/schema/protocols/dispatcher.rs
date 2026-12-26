@@ -26,15 +26,13 @@ use eyre::Result;
 /// runtime's `Dispatch`, which a `Server` serves over a transport.
 pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tokens> {
     let name = format!("{}Dispatcher", protocol.name);
+    let s = fcx.type_param("S");
     let calls = calls_const(protocol.name);
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");
     let transport = fcx.mark("Transport");
     let wire_format = fcx.mark("WireFormat");
 
-    // `reply` is only touched by request/response arms; a protocol that is
-    // entirely one-way never records anything.
-    let reply = if protocol.functions.iter().all(|f| f.one_way) { "_reply" } else { "reply" };
     let arms = render_dispatch_arms(fcx, &protocol.functions, &calls, "fmt", "", false, false);
 
     let (format, format_name) = protocol.format(fcx)?;
@@ -70,9 +68,9 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
 
     Ok(quote! {
         $(&protocol.unverified)
-        pub struct $(&name)<S>(pub S);
+        pub struct $(&name)<$(&s)>(pub $(&s));
 
-        impl<S: $(&protocol.ident)> $(fcx.mark("Dispatch")) for $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(fcx.mark("Dispatch")) for $(&name)<$(&s)> {
             fn calls(&self) -> &'static [&'static str] {
                 $(&calls)
             }
@@ -82,13 +80,13 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
                 call: $(fcx.mark("Kind")),
                 params: &[u8],
                 fmt: &W,
-                $reply: &mut $(fcx.mark("Reply")),
+                reply: &mut $(fcx.mark("Reply")),
             ) -> $(&result)<(), $(&runtime_error)> {
                 $arms
             }
         }
 
-        impl<S: $(&protocol.ident)> $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(&name)<$(&s)> {
             $(super::render_docs(Some(&serve_docs.join("\n"))))
             $(super::render_docs(Some(&format!("Encodes with `{format_name}`."))))
             pub fn serve<T: $(&transport)>(self, transport: &mut T) -> $(&result)<(), $(&runtime_error)> {
@@ -121,6 +119,7 @@ const PROVIDE_ERRORS: &str = "Fails with `RuntimeError::Unavailable` when the co
 /// handlers are given the peer that called them.
 pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
     let name = format!("{}Dispatcher", protocol.name);
+    let s = fcx.type_param("S");
     let calls = calls_const(protocol.name);
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");
@@ -128,15 +127,14 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
     let kind = fcx.mark("Kind");
     let reply_ty = fcx.mark("Reply");
 
-    let reply = if protocol.functions.iter().all(|f| f.one_way) { "_reply" } else { "reply" };
     let arms = render_dispatch_arms(fcx, &protocol.functions, &calls, "peer.format()", "peer", false, protocol.by_id);
 
     quote! {
         $(&protocol.unverified)
         $(if protocol.covered { #[doc(hidden)] })
-        pub struct $(&name)<S>(pub S);
+        pub struct $(&name)<$(&s)>(pub $(&s));
 
-        impl<S: $(&protocol.ident)> $(fcx.mark("Dispatch")) for $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(fcx.mark("Dispatch")) for $(&name)<$(&s)> {
             fn calls(&self) -> &'static [&'static str] {
                 $(&calls)
             }
@@ -157,23 +155,27 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
                 &self,
                 call: $(&kind),
                 params: &[u8],
-                $reply: &mut $(&reply_ty),
+                reply: &mut $(&reply_ty),
                 peer: &mut P,
             ) -> $(&result)<(), $(&runtime_error)> {
                 $arms
             }
         }
 
-        impl<S: $(&protocol.ident)> $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(&name)<$(&s)> {
             $(render_protocol_number(fcx, protocol))
 
             $(render_provide_docs(protocol))
-            pub fn provide_on<T: $(fcx.mark("Transport")), W: $(&wire_format), F: $(fcx.mark("ConnectionEnvelope"))>(
+            pub fn provide_on<T, W, F, O>(
                 self,
-                conn: &mut $(fcx.mark("Connection"))<T, W, F>,
+                conn: &mut $(fcx.mark("Connection"))<T, W, F, O>,
             ) -> $(&result)<(), $(&runtime_error)>
             where
-                S: 'static,
+                $(&s): 'static,
+                T: $(fcx.mark("Transport")),
+                W: $(&wire_format),
+                F: $(fcx.mark("ConnectionEnvelope")),
+                O: $(fcx.mark("Observer")),
             {
                 conn.provide(Self::PROTOCOL, self)
             }
@@ -186,6 +188,7 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
 /// the runtime's `AsyncDispatch`, provided on an `AsyncConnection`.
 pub fn render_async_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
     let name = format!("{}AsyncDispatcher", protocol.name);
+    let s = fcx.type_param("S");
     let calls = calls_const(protocol.name);
     let result = fcx.mark("Result");
     let runtime_error = fcx.mark("RuntimeError");
@@ -194,9 +197,9 @@ pub fn render_async_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::
     quote! {
         $(&protocol.unverified)
         $(if protocol.covered { #[doc(hidden)] })
-        pub struct $(&name)<S>(pub S);
+        pub struct $(&name)<$(&s)>(pub $(&s));
 
-        impl<S: $(&protocol.ident)> $(fcx.mark("AsyncDispatch")) for $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(fcx.mark("AsyncDispatch")) for $(&name)<$(&s)> {
             fn calls(&self) -> &'static [&'static str] {
                 $(&calls)
             }
@@ -211,7 +214,7 @@ pub fn render_async_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::
             }
         }
 
-        impl<S: $(&protocol.ident)> $(&name)<S> {
+        impl<$(&s): $(&protocol.ident)> $(&name)<$(&s)> {
             $(render_protocol_number(fcx, protocol))
 
             $(render_provide_docs(protocol))
@@ -250,7 +253,8 @@ fn render_provide_docs(protocol: &Protocol) -> rust::Tokens {
 
 
 /// The body of a dispatcher's `dispatch`: decode the call's params, run its
-/// handler, and record (or, `asynchronous`, return) what it answered.
+/// handler, and record (or, `asynchronous`, return) what it answered, or why
+/// its params were refused.
 /// `fmt` is the format's expression, `peer` the handlers' first argument
 /// (empty off a connection). `by_id`: calls carry their wire numbers.
 pub fn render_dispatch_arms(
@@ -268,35 +272,33 @@ pub fn render_dispatch_arms(
 
         // Params that won't decode are this call's failure, not the
         // connection's. A request/response call answers with a fault; a
-        // one-way call has no response frame, so it stops here.
-        // The early return that stops it, where one expression does.
-        let stop_expr = match (f.one_way, asynchronous) {
-            (true, false) => Some(quote!(return $(&ok)(()))),
-            (true, true) => Some(quote!(return $(&ok)($(&answer)::none()))),
-            (false, false) => None,
-            (false, true) => Some(quote!(return $(&ok)($(&answer)::fault()))),
-        };
-        let stop = match &stop_expr {
-            Some(expr) => quote!($expr;),
-            None => quote! {
-                reply.fault();
-                return $(&ok)(());
+        // one-way call has no response frame, so it stops here. Why stays on
+        // this side, where an observer is told.
+        let refused = if f.one_way { "dropped" } else { "failed" };
+        let refuse = |error: rust::Tokens| match asynchronous {
+            true => quote!(return $(&ok)($(&answer)::$refused($error))),
+            false => quote! {
+                reply.$refused($error);
+                return $(&ok)(())
             },
         };
-        let undecodable = match &stop_expr {
-            Some(expr) => quote!($(&err)(_) => $expr,),
-            None => quote! {
-                $(&err)(_) => {
-                    $(&stop)
+        let undecodable = match asynchronous {
+            true => quote!($(&err)(error) => $(refuse(quote!(error))),),
+            false => quote! {
+                $(&err)(error) => {
+                    $(refuse(quote!(error)));
                 }
             },
         };
 
         let (decode, args) = match &f.params_ty {
             Some(ty) => {
-                // Params that decode but fail their checks stop the same way.
-                let check = validation::checks_on_decode(fcx, &f.members)
-                    .then(|| validation::render_params_check(stop.clone()));
+                // Params that decode but fail their checks stop the same way,
+                // for the error a nested struct gives when its own fail.
+                let check = validation::checks_on_decode(fcx, &f.members).then(|| {
+                    let other = quote!($(fcx.mark("SerializationCause"))::Other);
+                    validation::render_params_check(refuse(quote!($(&runtime_error)::Decode { cause: $other })))
+                });
                 let decode = quote! {
                     let p: $ty = match $fmt.decode(params) {
                         $(&ok)(p) => p,

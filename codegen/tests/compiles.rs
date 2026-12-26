@@ -673,7 +673,8 @@ fn a_generated_crate_with_floats_and_fixed_arrays_builds() {
 /// The IDL the validation tests generate from: std's `StringBounds` (bound
 /// through a constant), a local validator over a number, an alias carrying
 /// checks, an optional field and an array of the alias, a struct nested in
-/// another, and a function argument checked through the alias.
+/// another, and function arguments checked through the alias: of a call with a
+/// reply and a one-way one, on the connection and lockstep.
 const VALIDATED: &str = r#"
 use std::validators::StringBounds
 
@@ -708,6 +709,13 @@ struct Post {
 
 protocol Social {
     function rename(to: Handle) -> Handle;
+    function poke(who: Handle);
+}
+
+@envelope = "comline.call@1"
+protocol Desk {
+    function rename(to: Handle) -> Handle;
+    function poke(who: Handle);
 }
 "#;
 
@@ -734,7 +742,9 @@ fn validated_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
 /// The generated `validate()` / `validate_first()`, run: every failure
 /// collected with its path and message, nested values and array elements
 /// included, an absent optional skipped - and decoding, with
-/// `validate_on_decode = "collect"`, refusing a value that fails.
+/// `validate_on_decode = "collect"`, refusing a value that fails. A call whose
+/// params are refused, undecoded or by their checks, says why to the
+/// provider's observer.
 #[test]
 fn generated_validators_run() {
     let schemas = validated_schemas();
@@ -763,7 +773,17 @@ fn generated_validators_run() {
 }
 
 const VALIDATED_BEHAVIOUR: &str = r##"
-use comline_codegen_rust_compiletest::app::{Post, Profile, SocialRenameParams};
+use std::thread;
+
+use comline_codegen_rust_compiletest::app::{Desk, DeskClient, DeskDispatcher, DeskRenameError, IR_HASH};
+use comline_codegen_rust_compiletest::app::{Post, Profile, Social, SocialRenameError, SocialRenameParams, SocialSender};
+use comline_codegen_rust_compiletest::{builder, connect, serve_on, Connection, Format, Services};
+use comline_runtime::client::Client;
+use comline_runtime::contract::{Call, Call1Envelope, CallError, ConnectionId, Fault, Outcome, OutcomeKind, Peer, RuntimeError, SerializationCause};
+use comline_runtime::handshake::Handshake1;
+use comline_runtime::observe::{Counter, Direction, Observation, Observer, Recovery};
+use comline_runtime::serve::Server;
+use comline_runtime::transport::{duplex, InMemory};
 use comline_runtime::validation::{Validate, ValidationErrors};
 
 fn profile() -> Profile {
@@ -834,6 +854,180 @@ fn decoding_runs_the_checks() {
     )
     .unwrap_err();
     assert!(bad.to_string().contains("handle must be at least 2 characters"), "{bad}");
+}
+
+/// What a provider's observer is told of the requests it serves.
+#[derive(Debug, Clone, PartialEq)]
+enum Seen {
+    Refused(RuntimeError),
+    Handled(OutcomeKind),
+    Sent(Vec<u8>),
+}
+
+#[derive(Default)]
+struct Log(Vec<Seen>);
+
+impl Observer for Log {
+    const PAYLOAD: bool = true;
+
+    fn observe(&mut self, _: ConnectionId, observation: &Observation<'_>) {
+        self.0.push(match *observation {
+            Observation::Recovered { recovery: Recovery::ParamsRefused(error), .. } => Seen::Refused(error),
+            Observation::Handled { outcome, .. } => Seen::Handled(outcome),
+            Observation::Frame { direction: Direction::Sent, bytes: Some(bytes), .. } => Seen::Sent(bytes.to_vec()),
+            _ => return,
+        });
+    }
+}
+
+struct Impl;
+
+impl Desk for Impl {
+    fn rename(&self, to: String) -> Result<String, Fault<DeskRenameError>> {
+        renamed(to)
+    }
+    fn poke(&self, _who: String) {}
+}
+
+impl Social for Impl {
+    fn rename(&self, _peer: &mut impl Peer, to: String) -> Result<String, Fault<SocialRenameError>> {
+        renamed(to)
+    }
+    fn poke(&self, _peer: &mut impl Peer, _who: String) {}
+}
+
+fn renamed<E>(to: String) -> Result<String, Fault<E>> {
+    if to == "internal" { Err(Fault::Internal) } else { Ok(to) }
+}
+
+/// `rename` and the one-way `poke`, however they're reached. `None` sends no
+/// params at all, which don't decode.
+trait Calls {
+    fn rename(&mut self, to: Option<&str>) -> Result<String, RuntimeError>;
+    fn poke(&mut self, who: Option<&str>) -> Result<(), RuntimeError>;
+}
+
+impl Calls for DeskClient<InMemory, Format> {
+    fn rename(&mut self, to: Option<&str>) -> Result<String, RuntimeError> {
+        match to {
+            Some(to) => self.rename(to.into()).map_err(runtime),
+            None => no_params(self.0.call(Call::new(0, "rename"), &())?.0),
+        }
+    }
+    fn poke(&mut self, who: Option<&str>) -> Result<(), RuntimeError> {
+        match who {
+            Some(who) => self.poke(who.into()),
+            None => self.0.notify(Call::new(1, "poke"), &()),
+        }
+    }
+}
+
+impl Calls for Connection<InMemory> {
+    fn rename(&mut self, to: Option<&str>) -> Result<String, RuntimeError> {
+        match to {
+            Some(to) => SocialSender::new(self).rename(to.into()).map_err(runtime),
+            None => no_params(self.call(0, Call::new(0, "rename"), &())?.0),
+        }
+    }
+    fn poke(&mut self, who: Option<&str>) -> Result<(), RuntimeError> {
+        match who {
+            Some(who) => SocialSender::new(self).poke(who.into()),
+            None => self.notify(0, Call::new(1, "poke"), &()),
+        }
+    }
+}
+
+fn runtime<E: std::fmt::Debug>(error: CallError<E>) -> RuntimeError {
+    match error {
+        CallError::Runtime(error) => error,
+        CallError::App(error) => panic!("{error:?}"),
+    }
+}
+
+/// What the generated stub makes of a fault, the only answer to no params.
+fn no_params(outcome: Outcome<'_>) -> Result<String, RuntimeError> {
+    assert!(matches!(outcome, Outcome::Fault), "{outcome:?}");
+    Err(RuntimeError::Provider)
+}
+
+/// What an observed lockstep server saw of the `calls` a client made.
+fn desk_saw(calls: &dyn Fn(&mut dyn Calls)) -> Vec<Seen> {
+    let (dialler, mut acceptor) = duplex();
+    let server = thread::spawn(move || {
+        let mut log = Log::default();
+        let _ = Server::new(DeskDispatcher(Impl), Format::default()).observed(&mut log).serve(&mut acceptor, IR_HASH);
+        log.0
+    });
+    let mut desk = DeskClient::connect(dialler).unwrap();
+    calls(&mut desk);
+    drop(desk);
+    server.join().unwrap()
+}
+
+/// [`desk_saw`], of the package's connection.
+fn social_saw(calls: &dyn Fn(&mut dyn Calls)) -> Vec<Seen> {
+    let (dialler, acceptor) = duplex();
+    let server = thread::spawn(move || {
+        let mut log = Log::default();
+        let _ = serve_on(builder(acceptor).observer(&mut log), Services { social: Impl });
+        log.0
+    });
+    let mut conn = connect(dialler).unwrap();
+    calls(&mut conn);
+    drop(conn);
+    server.join().unwrap()
+}
+
+/// Why params were refused stays with the provider, for its observer. The
+/// caller hears what it hears of a handler that failed, byte for byte, and of
+/// a one-way call nothing (comline-rust#196).
+fn told_why_params_were_refused(saw: fn(&dyn Fn(&mut dyn Calls)) -> Vec<Seen>) {
+    let failed = saw(&|peer| assert_eq!(peer.rename(Some("internal")), Err(RuntimeError::Provider)));
+    let [Seen::Handled(OutcomeKind::Fault), fault @ Seen::Sent(_)] = &failed[..] else { panic!("{failed:?}") };
+
+    // Params that end too early, and ones that decode but fail their checks.
+    for (params, cause) in [(None, SerializationCause::Truncated), (Some("x"), SerializationCause::Other)] {
+        let why = Seen::Refused(RuntimeError::Decode { cause });
+
+        let refused = saw(&|peer| assert_eq!(peer.rename(params), Err(RuntimeError::Provider)));
+        assert_eq!(refused, [why.clone(), Seen::Handled(OutcomeKind::Fault), fault.clone()]);
+
+        let dropped = saw(&|peer| {
+            peer.poke(params).unwrap();
+            // Heard its own reply, not one to `poke`.
+            assert_eq!(peer.rename(Some("ana")).as_deref(), Ok("ana"));
+        });
+        assert_eq!(dropped[..2], [why, Seen::Handled(OutcomeKind::None)]);
+        assert!(matches!(dropped[2..], [Seen::Handled(OutcomeKind::Ok), Seen::Sent(_)]), "{dropped:?}");
+    }
+}
+
+#[test]
+fn a_lockstep_provider_is_told_why_params_were_refused() {
+    told_why_params_were_refused(desk_saw);
+}
+
+#[test]
+fn a_provider_on_a_connection_is_told_why_params_were_refused() {
+    told_why_params_were_refused(social_saw);
+}
+
+/// A lockstep client over a runtime one with an observer.
+#[test]
+fn a_lockstep_client_is_observed() {
+    let (dialler, mut acceptor) = duplex();
+    let server = thread::spawn(move || DeskDispatcher(Impl).serve(&mut acceptor));
+    let client = Client::builder(dialler, Format::default(), Call1Envelope)
+        .observer(Counter::default())
+        .connect(&mut Handshake1, IR_HASH)
+        .unwrap();
+    let mut desk = DeskClient::new(client);
+    desk.poke("ana".into()).unwrap();
+    assert_eq!(desk.rename("ana".into()).unwrap(), "ana");
+    let seen = *desk.0.observer();
+    assert_eq!((seen.calls, seen.replies, seen.calls_failed), (2, 1, 0));
+    drop(desk);
+    server.join().unwrap().unwrap();
 }
 "##;
 
@@ -1164,9 +1358,9 @@ const ASYNC_CONNECTED_BEHAVIOUR: &str = r##"
 use std::sync::{Arc, Mutex};
 
 use comline_codegen_rust_compiletest::link::*;
-use comline_runtime::connection::{AsyncConnection, AsyncPeer};
+use comline_runtime::connection::{Answer, AsyncConnection, AsyncDispatch, AsyncPeer};
 use comline_runtime::transport::async_duplex;
-use comline_runtime::contract::Fault;
+use comline_runtime::contract::{Fault, Kind, RuntimeError, SerializationCause};
 use comline_runtime::format::Json;
 
 struct Sent(u64);
@@ -1242,6 +1436,22 @@ async fn async_handlers_call_back_and_the_server_calls_on_its_own() {
     to_client.close();
     server.await.unwrap().unwrap();
     client.await.unwrap().unwrap();
+}
+
+/// Params that don't decode: the answer says why (comline-rust#196). The
+/// driver doesn't observe it yet (runtime#158), so the dispatcher is asked.
+#[tokio::test]
+async fn an_async_dispatcher_answers_why_params_were_refused() {
+    let (dialler, _acceptor) = async_duplex();
+    let conn = AsyncConnection::new_unverified(dialler, Json);
+    let peer = conn.weak_handle();
+    let events = EventsAsyncDispatcher(EventsImpl(Default::default()));
+
+    let error = RuntimeError::Decode { cause: SerializationCause::Truncated };
+    let message = events.dispatch(Kind::Id(0), b"", &peer).await.unwrap();
+    assert_eq!(message, Answer::failed(error));
+    let ping = events.dispatch(Kind::Id(1), b"", &peer).await.unwrap();
+    assert_eq!(ping, Answer::dropped(error));
 }
 "##;
 
@@ -1338,8 +1548,9 @@ use std::rc::Rc;
 
 use comline_codegen_rust_compiletest::game::*;
 use comline_codegen_rust_compiletest::items::*;
-use comline_codegen_rust_compiletest::{connect, serve, ClientServices, Format, Services};
+use comline_codegen_rust_compiletest::{builder, connect, connect_on, serve, serve_on, ClientServices, Format, Services};
 use comline_runtime::contract::{Fault, Peer, WireFormat};
+use comline_runtime::observe::Counter;
 use comline_runtime::transport::duplex;
 
 struct AccountImpl;
@@ -1390,6 +1601,36 @@ fn one_connection_carries_every_protocol() {
 
     drop(conn);
     server.join().unwrap();
+}
+
+/// The same, each end opened from the package's `builder` with an observer
+/// (comline-rust#196): it sees the calls both ways, and the handlers' own.
+#[test]
+fn both_ends_of_a_connection_are_observed() {
+    let (dialler, acceptor) = duplex();
+    let server = std::thread::spawn(move || {
+        let mut seen = Counter::default();
+        let services = Services { account: AccountImpl, player: PlayerImpl, inventory: InventoryImpl };
+        serve_on(builder(acceptor).observer(&mut seen), services).unwrap();
+        seen
+    });
+
+    let events = Rc::new(RefCell::new(Vec::new()));
+    let services = ClientServices { events: EventsImpl(events.clone()) };
+    let mut conn = connect_on(builder(dialler).observer(Counter::default()), services).unwrap();
+    assert_eq!(AccountSender::new(&mut conn).login("ana").unwrap(), 3);
+    assert_eq!(InventorySender::new(&mut conn).count(4).unwrap(), 5);
+    assert_eq!(*events.borrow(), [5]);
+    let client = *conn.observer();
+    drop(conn);
+    let server = server.join().unwrap();
+
+    // The client's two calls, and the one-way one `count` makes back.
+    assert_eq!((client.calls, client.replies, client.requests), (2, 2, 1));
+    assert_eq!((server.requests, server.calls, server.replies), (2, 1, 0));
+    // What one end sent, the other received.
+    assert_eq!((client.frames_sent, client.bytes_sent), (server.frames_received, server.bytes_received));
+    assert_eq!((server.frames_sent, server.bytes_sent), (client.frames_received, client.bytes_received));
 }
 "##;
 
@@ -1819,11 +2060,15 @@ fn a_third_party_handshake_runs() {
     assert!(hello.contains("&mut Hello, IR_HASH)?))"), "{hello}");
     assert!(
         lib.contains(
-            "comline_runtime::connection::Connection::accept_with(transport, Format::default(), \
-             comline_runtime::contract::Call2Envelope, &mut acme_encodings::Hello, CONNECTION_IR_HASH)?"
+            "comline_runtime::connection::Connection::builder(transport, Format::default(), \
+             comline_runtime::contract::Call2Envelope)"
         ),
         "{lib}"
     );
+    for open in ["accept", "connect"] {
+        let line = format!("builder.{open}(&mut acme_encodings::Hello, CONNECTION_IR_HASH)?");
+        assert!(lib.contains(&line), "{lib}");
+    }
     build_against_acme_stub("hello", &req, HELLO_STUB, Some(HELLO_BEHAVIOUR));
 }
 
@@ -2030,9 +2275,10 @@ fn both_paths_run_the_mapped_handshake() {
 "##;
 
 /// Schema names a generated module also uses: the prelude's, serde's
-/// derives, and `comline_runtime`'s imports, beside functions named like the
-/// sender's and the client's own members (comline-rust#96). Every protocol
-/// form is built: lockstep, a blocking connection and an async one.
+/// derives, `comline_runtime`'s imports and the type parameters of the
+/// dispatcher, the client and the sender, beside functions named like their
+/// own members (comline-rust#96). Every protocol form is built: lockstep, a
+/// blocking connection and an async one.
 fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
     use comline_core::schema::ir::compiler::interpreter::incremental::IncrementalInterpreter;
     use comline_core::schema::ir::compiler::Compile;
@@ -2064,6 +2310,12 @@ fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
         "WireFormat",
         "Server",
         "Transport",
+        "Observer",
+        "SerializationCause",
+        "T",
+        "W",
+        "O",
+        "P",
     ];
     let mut source: String = structs
         .iter()
@@ -2074,9 +2326,10 @@ fn colliding_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
          const None: u8 = 1\n\n\
          error Oops {\n    message = \"oops\"\n}\n\n\
          protocol Wire {\n    function new(c: Call) -> Result ! Oops;\n    function connect(p: Peer) -> Option;\n    \
-         function PROTOCOL(h: Holder) -> Vec[];\n    function ping(s: string);\n}\n\n\
+         function PROTOCOL(h: Holder) -> Vec[];\n    function ping(s: string);\n    function send(p: P) -> P;\n}\n\n\
          @envelope = \"comline.call@1\"\nprotocol Lock {\n    function new(k: Kind) -> Client ! Oops;\n    \
-         function connect_with_format(t: Transport) -> Server;\n    function connect(r: Reply) -> Outcome;\n}\n",
+         function connect_with_format(t: Transport) -> Server;\n    function connect(r: Reply) -> Outcome;\n    \
+         function swap(t: T, w: W, o: O) -> O;\n}\n\nprotocol S {\n    function ping();\n}\n",
     );
     vec![(
         "shapes".to_string(),
@@ -2949,9 +3202,14 @@ fn documented_crates_show_the_entry_points_and_hide_the_plumbing() {
         "fn.serve.html",
         "fn.accept.html",
         "fn.connect.html",
+        "fn.builder.html",
+        "fn.serve_on.html",
+        "fn.accept_on.html",
+        "fn.connect_on.html",
         "struct.Services.html",
         "struct.Absent.html",
         "type.Connection.html",
+        "type.ConnectionBuilder.html",
         "type.Envelope.html",
         "type.Format.html",
         "fn.negotiated.html",
@@ -3008,6 +3266,10 @@ fn protocols_named_like_the_package_modules_types_build() {
     use comline_core::schema::ir::frozen::unit::FrozenUnit;
     const NAMES: &[&str] = &[
         "Connection",
+        "ConnectionBuilder",
+        "ConnectionOptions",
+        "Observer",
+        "O",
         "Envelope",
         "Transport",
         "AsyncTransport",
@@ -3108,10 +3370,11 @@ const SUBSET_BEHAVIOUR: &str = r##"
 use std::thread;
 
 use comline_runtime::contract::{CallError, Fault, Peer, Reason, RuntimeError, UnavailableCause};
+use comline_runtime::observe::Counter;
 use comline_runtime::transport::duplex;
 use subsettest::admin::{Admin, AdminSender, Alerts, AlertsSender};
 use subsettest::conformance::{Chat, ChatSendError, ChatSender, Events, EventsShownError};
-use subsettest::{accept, connect, serve, Absent, ClientServices, Services};
+use subsettest::{accept, accept_on, builder, connect, connect_on, serve, Absent, ClientServices, Services};
 
 struct ChatImpl;
 impl Chat for ChatImpl {
@@ -3156,6 +3419,30 @@ fn a_protocol_left_out_is_not_on_the_connection() {
     assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::Refused(Reason::UnknownProtocol) });
     drop(conn);
     let _ = server.join().unwrap();
+}
+
+/// Opened with an observer, both ends still keep what the handshake agreed and
+/// check their calls against it (comline-rust#196). The refused calls are
+/// one-way: without the check they'd be sent, and seem to work.
+#[test]
+fn an_observed_connection_still_checks_its_calls() {
+    let refused = RuntimeError::Unavailable { cause: UnavailableCause::Refused(Reason::UnknownProtocol) };
+    let (a, b) = duplex();
+    let server = thread::spawn(move || {
+        let mut seen = Counter::default();
+        let mut conn = accept_on(builder(b).observer(&mut seen), Services::new().with_chat(ChatImpl)).unwrap();
+        assert_eq!(AlertsSender::new(&mut conn).raised(1), Err(refused));
+        let _ = conn.serve();
+        drop(conn);
+        seen
+    });
+    let mut conn = connect_on(builder(a).observer(Counter::default()), ClientServices::new()).unwrap();
+    assert_eq!(AdminSender::new(&mut conn).kick(1), Err(refused));
+    assert_eq!(ChatSender::new(&mut conn).send(4).unwrap(), 5);
+    assert_eq!(conn.observer().calls, 1);
+    drop(conn);
+    let server = server.join().unwrap();
+    assert_eq!((server.calls, server.requests), (0, 1));
 }
 
 #[test]

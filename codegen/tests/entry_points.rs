@@ -78,6 +78,7 @@ fn the_package_module_opens_with_what_to_use() {
         "`conformance::Events`",
         "[`serve`]`(transport, Services { chat: .. })`",
         "[`connect`]`(transport, ClientServices { events: .. })`",
+        "[`connect_on`]`(builder(transport).observer(..), ClientServices { events: .. })`",
         "`ChatSender::new(&mut conn).send(..)`",
         "`EventsSender::new(&mut conn).shown(..)`",
         "[`Connection<T>`](Connection)",
@@ -89,6 +90,7 @@ fn the_package_module_opens_with_what_to_use() {
     let served = files(&fixture("envelope_call3"), Mode::Code, false);
     let doc = header(file(&served, "connection.rs"));
     assert!(doc.contains("[`connect`]`(transport)`"), "{doc}");
+    assert!(doc.contains("[`connect_on`]`(builder(transport).observer(..))`"), "{doc}");
     assert!(doc.contains("`comline.call@3` envelope"), "{doc}");
     assert!(!doc.contains("ClientServices"), "{doc}");
 
@@ -206,7 +208,12 @@ fn the_wire_plumbing_is_hidden_and_the_entry_points_are_not() {
         (connection, "pub fn serve<"),
         (connection, "pub fn accept<"),
         (connection, "pub fn connect<"),
-        (connection, "pub type Connection<T>"),
+        (connection, "pub fn builder<"),
+        (connection, "pub fn serve_on<"),
+        (connection, "pub fn accept_on<"),
+        (connection, "pub fn connect_on<"),
+        (connection, "pub type Connection<T, O = ()>"),
+        (connection, "pub type ConnectionBuilder<T, O = ()>"),
         (connection, "pub type Format"),
         (connection, "pub fn negotiated<"),
     ] {
@@ -283,19 +290,25 @@ fn the_aliases_name_the_connection_the_package_runs_on() {
         alias("envelope_call3", false),
         "pub type Format = comline_runtime::format::Packed;\n\
          pub type Envelope = comline_runtime::contract::Call3Envelope;\n\
-         pub type Connection<T> = comline_runtime::connection::Connection<T, Format, Envelope>;"
+         pub type Connection<T, O = ()> = comline_runtime::connection::Connection<T, Format, Envelope, O>;\n\
+         pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;"
     );
     assert_eq!(
         alias("connections_jsonrpc", false),
         "pub type Format = comline_runtime::format::Packed;\n\
          pub type Envelope = comline_runtime::envelope::JsonRpcEnvelope;\n\
-         pub type Connection<T> = comline_runtime::connection::Connection<T, comline_runtime::format::Json, Envelope>;"
+         pub type Connection<T, O = ()> = comline_runtime::connection::Connection<T, comline_runtime::format::Json, Envelope, O>;\n\
+         pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, comline_runtime::format::Json, Envelope, O>;"
     );
-    // `comline.call@2` is the runtime's default envelope: nothing to name.
+    // `comline.call@2` is the runtime's default envelope, named all the same
+    // on a blocking connection: the observer comes after it. An async one has
+    // no observer yet, and nothing to name.
     assert_eq!(
         alias("connections", false),
         "pub type Format = comline_runtime::format::Packed;\n\
-         pub type Connection<T> = comline_runtime::connection::Connection<T, Format>;"
+         pub type Envelope = comline_runtime::contract::Call2Envelope;\n\
+         pub type Connection<T, O = ()> = comline_runtime::connection::Connection<T, Format, Envelope, O>;\n\
+         pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;"
     );
     assert_eq!(
         alias("connections_async", true),
@@ -385,7 +398,9 @@ fn a_schema_named_like_a_root_type_is_refused_in_lib_mode() {
     use comline_core::schema::ir::frozen::unit::FrozenUnit;
     for name in [
         "Connection",
+        "ConnectionBuilder",
         "Format",
+        "Observer",
         "Services",
         "Transport",
         "RuntimeError",
