@@ -14,15 +14,11 @@
 
 use std::path::Path;
 
-use comline_conformance::harness::{self, Generator};
+use comline_conformance::harness;
 
-const GENERATOR: Generator = Generator {
-    language: "rust",
-    generate: comline_codegen_rust::generate_rust,
-    register: comline_codegen_rust::register,
-    support: comline_codegen_rust::SUPPORT,
-    versions: comline_codegen_rust::VERSIONS,
-};
+mod common;
+
+use common::GENERATOR;
 
 #[test]
 fn the_protocol_generates_what_the_generator_does() {
@@ -43,4 +39,20 @@ fn support_is_proven() {
         &GENERATOR,
         &Path::new(env!("CARGO_MANIFEST_DIR")).join(".."),
     );
+}
+
+/// `benches/generate.rs` times every fixture the generator generates, and
+/// names no other.
+#[test]
+fn every_fixture_is_benched() {
+    let benches = include_str!("../benches/generate.rs");
+    let benched: Vec<&str> = benches
+        .lines()
+        .filter_map(|line| line.strip_prefix("#[bench::")?.split_once('('))
+        .map(|(name, _)| name)
+        .collect();
+    let mut generated: Vec<&str> =
+        harness::cases(&GENERATOR).iter().map(|case| case.fixture).collect();
+    generated.dedup();
+    assert_eq!(benched, generated);
 }

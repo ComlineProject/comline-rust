@@ -19,6 +19,8 @@ use comline_core::schema::ir::frozen::unit::{ConfigValue, FrozenArgument, Frozen
 
 mod common;
 
+use common::cargo_command;
+
 /// The type a schema spells `written` - a primitive name, a named type, or
 /// either followed by `[]` / `[N]`.
 fn type_of(written: &str) -> TypeRef {
@@ -361,23 +363,6 @@ fn build_generated_crate(label: &str, schemas: &[(String, Vec<FrozenUnit>)], ext
     check_generated_crate(label, &req, None);
 }
 
-/// The cargo that builds a generated crate. `COMLINE_RUST_TOOLCHAIN=1.85.0`
-/// builds it with that toolchain (through rustup) instead of the one running
-/// this test: how CI proves the generator's floor.
-fn cargo_command() -> Command {
-    match std::env::var("COMLINE_RUST_TOOLCHAIN")
-        .ok()
-        .filter(|t| !t.is_empty())
-    {
-        Some(toolchain) => {
-            let mut rustup = Command::new("rustup");
-            rustup.args(["run", &toolchain, "cargo"]);
-            rustup
-        }
-        None => Command::new(env!("CARGO")),
-    }
-}
-
 /// Generate `req` into a temp dir and `cargo build` it - or, given a test
 /// file, add it as `tests/behaviour.rs` (with `serde_json` to decode with)
 /// and `cargo test` it, so what the generated code *does* is checked too.
@@ -395,26 +380,11 @@ fn check_generated_crate(label: &str, req: &GenerateRequest, behaviour: Option<&
         fs::write(&path, &f.contents).unwrap();
     }
 
-    // Local iteration: build against a sibling `runtime` checkout instead of
-    // the `RUNTIME_REV` the generator pins. Without this, a runtime change
-    // and the generator change that needs it cannot both be proved until the
-    // runtime is merged and a rev exists to point at - which is the wrong way
-    // round. Set `COMLINE_RUNTIME_PATH=../runtime/runtime/core`.
-    // An empty value counts as unset, so `COMLINE_RUNTIME_PATH=` in a shell
-    // falls back to the pinned rev rather than panicking on an empty path.
-    if let Some(runtime) = std::env::var("COMLINE_RUNTIME_PATH")
-        .ok()
-        .filter(|p| !p.is_empty())
-    {
-        let runtime = std::fs::canonicalize(&runtime)
-            .unwrap_or_else(|e| panic!("COMLINE_RUNTIME_PATH {runtime}: {e}"));
+    let patch = common::runtime_patch();
+    if !patch.is_empty() {
         let manifest = dir.join("Cargo.toml");
         let mut contents = fs::read_to_string(&manifest).unwrap();
-        contents.push_str(&format!(
-            "\n[patch.\"https://github.com/ComlineProject/runtime\"]\n\
-             comline-runtime = {{ path = {:?} }}\n",
-            runtime
-        ));
+        contents.push_str(&patch);
         fs::write(&manifest, contents).unwrap();
     }
 

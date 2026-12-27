@@ -36,10 +36,11 @@ builds for `wasm32-wasip1`.
 Every row below is backed by a test. The conformance suite from
 [`ComlineProject/generation`](https://github.com/ComlineProject/generation)
 runs against this generator and compares its output with the expected files in
-`codegen/tests/golden/`. A supported feature generates exactly that output; an
-unsupported one is rejected with an error that points at every place it's used,
-so you never end up with silently wrong code. For the fixtures behind each row,
-see [`FEATURES.md`](FEATURES.md) (or [`features.json`](features.json)).
+`codegen/tests/golden/`. A supported feature generates exactly that output,
+which also has to compile, on Rust 1.85.0 and on the toolchain this repository
+pins; an unsupported one is rejected with an error that points at every place
+it's used, so you never end up with silently wrong code. For the fixtures behind
+each row, see [`FEATURES.md`](FEATURES.md) (or [`features.json`](features.json)).
 
 <!-- features:start -->
 <!-- Generated from `SUPPORT` in `codegen/src/lib.rs` - don't edit by hand. -->
