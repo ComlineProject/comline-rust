@@ -9,6 +9,13 @@ latest verification reports of `main`, which the Comline Observatory reads:
   Format: langsframew's claims report. Its versions before 2026-12-21 were
   backfilled once from `features.json`'s history on `main`, converted from
   the generator shape langsframew no longer reads.
+- `rust-codegen.size.json`: bytes and gzip bytes of the generator as a release
+  ships it (`comline-gen-rust.wasm`, without its symbols), from the same
+  workflow, as the next two.
+- `rust-codegen.coverage.json`: line and function coverage of the generator's
+  own tests.
+- `rust-codegen.compile.json`: how long a clean native release build of the
+  generator takes, its dependencies included.
 
 Each report names the `main` commit it measured. Every publish is one commit
 here, so `git log -- rust-codegen.claims.json` is the series. The publishing
