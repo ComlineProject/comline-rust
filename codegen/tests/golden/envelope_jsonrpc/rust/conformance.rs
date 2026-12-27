@@ -4,7 +4,7 @@ use comline_runtime::client::Client;
 use comline_runtime::contract::{Call, CallError, Dispatch, Fault, Kind, Outcome, Reply, RuntimeError, WireFormat};
 use comline_runtime::envelope::JsonRpcEnvelope;
 use comline_runtime::format::Json;
-use comline_runtime::observe::Observer;
+use comline_runtime::observe::{DefaultObserver, Observer};
 use comline_runtime::serve::Server;
 use comline_runtime::transport::Transport;
 use serde::{Deserialize, Serialize};
@@ -86,7 +86,7 @@ impl<S: Rpc> RpcDispatcher<S> {
     }
 }
 
-pub struct RpcClient<T, W, O = ()>(pub Client<T, W, JsonRpcEnvelope, O>);
+pub struct RpcClient<T, W, O = DefaultObserver>(pub Client<T, W, JsonRpcEnvelope, O>);
 
 impl<T: Transport, W: WireFormat, O: Observer> RpcClient<T, W, O> {
     /// Call through `client`, connected by hand: one with an observer, say

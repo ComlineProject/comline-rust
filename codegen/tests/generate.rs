@@ -451,7 +451,7 @@ fn envelope_annotation_selects_jsonrpc_for_the_connect_and_serve_helpers() {
     // the client wraps a `Client` pinned to the JSON-RPC envelope
     // (imported, not spelled out in every signature)
     assert!(src.contains("use comline_runtime::envelope::JsonRpcEnvelope;\n"), "{src}");
-    assert!(src.contains("pub struct RpcClient<T, W, O = ()>(pub Client<T, W, JsonRpcEnvelope, O>);"));
+    assert!(src.contains("pub struct RpcClient<T, W, O = DefaultObserver>(pub Client<T, W, JsonRpcEnvelope, O>);"));
     // connect / serve pass the envelope explicitly
     assert!(src.contains("let envelope = JsonRpcEnvelope;"));
     assert!(src
@@ -730,7 +730,7 @@ fn datagram1_keeps_the_lockstep_client_and_server() {
         "{src}"
     );
     // The default envelope is named all the same: the observer comes after it.
-    assert!(src.contains("pub struct RpcClient<T, W, O = ()>(pub Client<T, W, Call1Envelope, O>);"));
+    assert!(src.contains("pub struct RpcClient<T, W, O = DefaultObserver>(pub Client<T, W, Call1Envelope, O>);"));
     assert!(
         src.contains("        self.serve_with_format(transport, Format::default())\n"),
         "{src}"
@@ -2083,7 +2083,7 @@ fn handshake_none_runs_no_handshake_and_documents_what_is_given_up() {
     let doc = "/// **Unverified:** gives up schema agreement and wire agreement.\n\
                /// Reason given: the 2009 gateway\n";
     assert!(src.contains(&format!("{doc}pub struct GateDispatcher<S>(pub S);")));
-    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W, O = ()>")));
+    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W, O = DefaultObserver>")));
 
     let rpc = generate(Some("jsonrpc"));
     assert!(rpc.contains(
@@ -2130,7 +2130,7 @@ fn unverified_docs_render_the_frozen_reasons_not_a_handshake() {
 
     let src = unverified_gate(ConfigValue::Str(reason.into()), vec![Guarantee::BoundedSize]);
     let doc = format!("/// **Unverified:** gives up bounded size.\n/// Reason given: {reason}\n");
-    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W, O = ()>")), "{src}");
+    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W, O = DefaultObserver>")), "{src}");
     assert!(!src.contains("(handshake"), "{src}");
 
     let src = unverified_gate(ConfigValue::Str("lines has no vectors".into()), vec![Guarantee::WireConformance]);
@@ -2155,7 +2155,7 @@ fn a_keyed_unverified_renders_each_guarantees_reason() {
     let doc = "/// **Unverified:** gives up schema agreement and bounded size.\n\
                /// Reason given for schema agreement: the gateway predates Comline\n\
                /// Reason given for bounded size: the uploader streams\n";
-    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W, O = ()>")), "{src}");
+    assert!(src.contains(&format!("{doc}pub struct GateClient<T, W, O = DefaultObserver>")), "{src}");
 }
 
 #[test]
@@ -2249,7 +2249,7 @@ fn async_makes_a_connection_protocol_async() {
         ..code_req(&schemas)
     };
     let src = generate_rust(&lockstep).unwrap().remove(0).contents;
-    assert!(src.contains("pub struct RpcClient<T, W, O = ()>"));
+    assert!(src.contains("pub struct RpcClient<T, W, O = DefaultObserver>"));
     assert!(!src.contains("Async"), "{src}");
 }
 

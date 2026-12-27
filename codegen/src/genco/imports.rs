@@ -78,6 +78,10 @@ const PATHS: &[(&str, &str)] = &[
     ("Server", "::comline_runtime::serve::Server"),
 
     ("NoHandshake", "::comline_runtime::handshake::NoHandshake"),
+    (
+        "DefaultObserver",
+        "::comline_runtime::observe::DefaultObserver",
+    ),
     ("Observer", "::comline_runtime::observe::Observer"),
     ("Transport", "::comline_runtime::transport::Transport"),
 

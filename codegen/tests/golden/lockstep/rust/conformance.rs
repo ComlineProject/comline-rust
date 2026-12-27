@@ -2,7 +2,7 @@
 // For Rust 1.85.0 or later; verified up to 1.99.
 use comline_runtime::client::Client;
 use comline_runtime::contract::{Call, Call1Envelope, CallError, Dispatch, Fault, Kind, Outcome, Reply, RuntimeError, WireFormat};
-use comline_runtime::observe::Observer;
+use comline_runtime::observe::{DefaultObserver, Observer};
 use comline_runtime::serve::Server;
 use comline_runtime::transport::Transport;
 use serde::{Deserialize, Serialize};
@@ -163,7 +163,7 @@ impl<S: Mail> MailDispatcher<S> {
     }
 }
 
-pub struct MailClient<T, W, O = ()>(pub Client<T, W, Call1Envelope, O>);
+pub struct MailClient<T, W, O = DefaultObserver>(pub Client<T, W, Call1Envelope, O>);
 
 impl<T: Transport, W: WireFormat, O: Observer> MailClient<T, W, O> {
     /// Call through `client`, connected by hand: one with an observer, say

@@ -35,8 +35,8 @@ enum Reach {
 
 
 /// A lockstep protocol's client: `<Proto>Client`, wrapping the runtime's
-/// `Client`, with a method per function. Its own `connect` opens an
-/// unobserved one; `new` takes any.
+/// `Client`, with a method per function. Its own `connect` opens one with the
+/// runtime's default observer; `new` takes any.
 pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tokens> {
     let name = format!("{}Client", protocol.name);
     let result = fcx.mark("Result");
@@ -79,7 +79,7 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
 
     Ok(quote! {
         $(&protocol.unverified)
-        pub struct $(&name)<$(&t), $(&w), $(&o) = ()>(pub $(&client_ty));
+        pub struct $(&name)<$(&t), $(&w), $(&o) = $(fcx.mark("DefaultObserver"))>(pub $(&client_ty));
 
         impl<$(&t): $(&transport), $(&w): $(&wire_format), $(&o): $(fcx.mark("Observer"))> $(&name)<$(&t), $(&w), $(&o)> {
             $(render_docs(Some(&format!(
