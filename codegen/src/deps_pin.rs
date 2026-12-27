@@ -20,8 +20,9 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// And connections, clients and servers take an `Observer`, blocking
 /// (runtime#182) and async (#236): it's the last type parameter of each, and
 /// `Reply` and `Answer` keep why a call was refused for it (`failed`,
-/// `dropped`).
-pub const RUNTIME_REV: &str = "f58802e619afb40a09d3897f6e21af633356e4f1";
+/// `dropped`). What an async handler sends before it returns goes out before
+/// its reply (#238), as on a blocking connection.
+pub const RUNTIME_REV: &str = "83136d7e133ec6366cc92ba6c7186ebe323cff94";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of
