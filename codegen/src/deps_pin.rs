@@ -17,10 +17,11 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// connection and ends it when dropped. `bounds` hands byte arrays over in
 /// one run (#232).
 ///
-/// And blocking connections, clients and servers take an `Observer`
-/// (runtime#182): it's the last type parameter of each, and `Reply` and
-/// `Answer` keep why a call was refused for it (`failed`, `dropped`).
-pub const RUNTIME_REV: &str = "1f80db480cb2e03e37c57cf7a89ed8580c0722ab";
+/// And connections, clients and servers take an `Observer`, blocking
+/// (runtime#182) and async (#236): it's the last type parameter of each, and
+/// `Reply` and `Answer` keep why a call was refused for it (`failed`,
+/// `dropped`).
+pub const RUNTIME_REV: &str = "f58802e619afb40a09d3897f6e21af633356e4f1";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of

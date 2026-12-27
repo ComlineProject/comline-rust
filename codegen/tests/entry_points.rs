@@ -102,6 +102,10 @@ fn the_package_module_opens_with_what_to_use() {
         "{doc}"
     );
     assert!(doc.contains("`ConnectionOptions::new().timer(..)`"), "{doc}");
+    assert!(
+        doc.contains("[`connect_on`]`(builder(transport).observer(..), ClientServices { events: .. }).await`"),
+        "{doc}"
+    );
     assert!(doc.contains("`let handle = conn.handle();`"), "{doc}");
     assert!(
         doc.contains("`ChatAsyncSender::new(&handle).send(..).await`"),
@@ -300,9 +304,8 @@ fn the_aliases_name_the_connection_the_package_runs_on() {
          pub type Connection<T, O = ()> = comline_runtime::connection::Connection<T, comline_runtime::format::Json, Envelope, O>;\n\
          pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, comline_runtime::format::Json, Envelope, O>;"
     );
-    // `comline.call@2` is the runtime's default envelope, named all the same
-    // on a blocking connection: the observer comes after it. An async one has
-    // no observer yet, and nothing to name.
+    // `comline.call@2` is the runtime's default envelope, named all the same:
+    // the observer comes after it.
     assert_eq!(
         alias("connections", false),
         "pub type Format = comline_runtime::format::Packed;\n\
@@ -313,7 +316,9 @@ fn the_aliases_name_the_connection_the_package_runs_on() {
     assert_eq!(
         alias("connections_async", true),
         "pub type Format = comline_runtime::format::Packed;\n\
-         pub type Connection<T> = comline_runtime::connection::AsyncConnection<T, Format>;"
+         pub type Envelope = comline_runtime::contract::Call2Envelope;\n\
+         pub type Connection<T, O = ()> = comline_runtime::connection::AsyncConnection<T, Format, Envelope, O>;\n\
+         pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::AsyncConnectionBuilder<T, Format, Envelope, O>;"
     );
 }
 
