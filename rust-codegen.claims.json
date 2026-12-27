@@ -5,7 +5,7 @@
       "claims": {
         "arrays": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "optional_and_arrays",
             "type_refs",
@@ -22,7 +22,7 @@
         },
         "async": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "connections_async"
           ],
@@ -30,7 +30,7 @@
         },
         "bounds": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "bounds"
           ],
@@ -38,7 +38,7 @@
         },
         "chars": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "chars"
           ],
@@ -46,7 +46,7 @@
         },
         "connections": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -70,7 +70,7 @@
         },
         "constants": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "constant",
             "shapes",
@@ -81,7 +81,7 @@
         },
         "enums": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "enum_basic"
           ],
@@ -89,7 +89,7 @@
         },
         "envelope-call3": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "envelope_call3",
             "handshake_2",
@@ -103,7 +103,7 @@
         },
         "envelope-jsonrpc": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "envelope_jsonrpc",
             "connections_jsonrpc"
@@ -112,7 +112,7 @@
         },
         "errors": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -124,7 +124,7 @@
         },
         "external-std": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "external_std"
           ],
@@ -132,7 +132,7 @@
         },
         "fixed-arrays": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "shapes"
           ],
@@ -140,7 +140,7 @@
         },
         "format-json": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "format_json"
           ],
@@ -148,7 +148,7 @@
         },
         "format-msgpack": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "format_msgpack"
           ],
@@ -156,7 +156,7 @@
         },
         "format-packed": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -178,7 +178,7 @@
         },
         "handshake-2": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "handshake_2",
             "connections_default",
@@ -191,7 +191,7 @@
         },
         "handshake-none": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "handshake_none"
           ],
@@ -199,7 +199,7 @@
         },
         "imports": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "cross_schema",
             "import_alias",
@@ -226,7 +226,7 @@
         },
         "lib-mode": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "nested_namespace",
             "external_std",
@@ -236,7 +236,7 @@
         },
         "linked-dependencies": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "linked_dependency"
           ],
@@ -244,7 +244,7 @@
         },
         "nested-namespaces": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "nested_namespace",
             "external_std",
@@ -261,7 +261,7 @@
         },
         "optional-fields": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "optional_and_arrays",
             "type_refs",
@@ -277,7 +277,7 @@
         },
         "protocols": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -303,7 +303,7 @@
         },
         "structs": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "primitives",
             "optional_and_arrays",
@@ -332,7 +332,7 @@
         },
         "throws": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "protocol",
             "error_shapes",
@@ -344,7 +344,7 @@
         },
         "type-aliases": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "validators",
             "validators_on_decode",
@@ -363,7 +363,7 @@
         },
         "validate-on-decode": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "validators_on_decode"
           ],
@@ -371,7 +371,7 @@
         },
         "validators": {
           "failing": [],
-          "level": "generates",
+          "level": "compiles",
           "proven_by": [
             "validators",
             "validators_on_decode"
@@ -389,5 +389,5 @@
       }
     }
   ],
-  "commit": "285880f9f54ee000613e119d6317940fb76b3f70"
+  "commit": "abbeab996aef5eaa26cc00c00c2735b9ab42a8b1"
 }
