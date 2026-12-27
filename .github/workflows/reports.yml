@@ -1,7 +1,7 @@
 name: Reports
 
-# Observatory reports: the generator's size, test coverage and compile time,
-# and its conformance claims. The claims are `features.json`, which the
+# Observatory reports: the generator's size, test coverage, compile time and
+# speed, and its conformance claims. The claims are `features.json`, which the
 # conformance test (`codegen/tests/conformance.rs`) holds to each commit, with
 # the commit it measured. Each measuring job writes one JSON report and uploads
 # it; the `publish` job commits them all to the `reports` branch on every push
@@ -109,9 +109,34 @@ jobs:
           path: reports/rust-codegen.compile.json
           if-no-files-found: error
 
+  # Instructions to generate each conformance fixture, under Callgrind
+  # (codegen/benches/generate.rs), in the bench CI image, which has valgrind;
+  # the seccomp option lets it turn address randomization off.
+  bench:
+    name: bench
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: ghcr.io/comlineproject/ci-bench@sha256:263bb3be014376bae491f8d5c7e2f2975d0d317bc66c66836f4175092d054ea6
+      options: --security-opt seccomp=unconfined
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Kinflou/langsframew/.github/actions/report-rust-bench@684f609dfd43d8fe8f2ca65153b20304fa4e498d # v0.19.0
+        with:
+          output: reports/rust-codegen.bench.json
+          targets: comline-codegen-rust generate
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-bench
+          path: reports/rust-codegen.bench.json
+          if-no-files-found: error
+
   publish:
     name: publish
-    needs: [size, coverage, compile]
+    needs: [size, coverage, compile, bench]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -136,6 +161,6 @@ jobs:
           jq --arg commit "$GITHUB_SHA" '.commit = $commit' features.json > reports/rust-codegen.claims.json
       - uses: Kinflou/langsframew/.github/actions/publish-report@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
         with:
-          reports: reports/rust-codegen.claims.json reports/rust-codegen.size.json reports/rust-codegen.coverage.json reports/rust-codegen.compile.json
+          reports: reports/rust-codegen.claims.json reports/rust-codegen.size.json reports/rust-codegen.coverage.json reports/rust-codegen.compile.json reports/rust-codegen.bench.json
           readme: .github/reports-branch.md
           dry-run: ${{ github.event_name == 'pull_request' }}

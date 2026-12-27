@@ -1,11 +1,25 @@
-//! What the generator's tests share: the request `comline generation` sends
-//! for a conformance fixture.
+//! What the generator's tests and benchmarks share: the generator as the
+//! conformance harness sees it, and the request `comline generation` sends for
+//! a fixture.
 #![allow(dead_code)]
 
+use std::process::Command;
+
 use comline_codegen::{connections, facts, GenerateRequest, Mode, PackageMeta, TargetLanguage};
+use comline_conformance::harness::Generator;
 use comline_conformance::Fixture;
 use comline_core::schema::ir::frozen::unit::{ConfigValue, FrozenUnit};
 use comline_core::schema::ir::frozen::unit_items;
+
+pub const GENERATOR: Generator = Generator {
+    language: "rust",
+    generate: comline_codegen_rust::generate_rust,
+    register: comline_codegen_rust::register,
+    support: comline_codegen_rust::SUPPORT,
+    versions: comline_codegen_rust::VERSIONS,
+    // Held to what cargo says by `tests/corpus_compiles.rs`.
+    uncompiled: Some(&[]),
+};
 
 /// The request for `fx` in `mode`, with the facts its protocols' wire numbers
 /// come from, and the package's dependencies.
@@ -61,4 +75,42 @@ pub fn lockstep(mut fx: Fixture) -> Fixture {
         }
     }
     fx
+}
+
+/// The cargo that builds a generated crate. `COMLINE_RUST_TOOLCHAIN=1.85.0`
+/// builds it with that toolchain (through rustup) instead of the one running
+/// this test: how CI proves the generator's floor.
+pub fn cargo_command() -> Command {
+    match std::env::var("COMLINE_RUST_TOOLCHAIN")
+        .ok()
+        .filter(|t| !t.is_empty())
+    {
+        Some(toolchain) => {
+            let mut rustup = Command::new("rustup");
+            rustup.args(["run", &toolchain, "cargo"]);
+            rustup
+        }
+        None => Command::new(env!("CARGO")),
+    }
+}
+
+/// What to add to a generated crate's manifest (a workspace's, for several)
+/// to build against a sibling `runtime` checkout instead of the `RUNTIME_REV`
+/// the generator pins, for local iteration; empty otherwise. Without this, a
+/// runtime change and the generator change that needs it cannot both be proved
+/// until the runtime is merged and a rev exists to point at - which is the
+/// wrong way round. Set `COMLINE_RUNTIME_PATH=../runtime/runtime/core`.
+///
+/// An empty value counts as unset, so `COMLINE_RUNTIME_PATH=` in a shell falls
+/// back to the pinned rev rather than panicking on an empty path.
+pub fn runtime_patch() -> String {
+    let Some(runtime) = std::env::var("COMLINE_RUNTIME_PATH").ok().filter(|p| !p.is_empty()) else {
+        return String::new();
+    };
+    let runtime = std::fs::canonicalize(&runtime)
+        .unwrap_or_else(|e| panic!("COMLINE_RUNTIME_PATH {runtime}: {e}"));
+    format!(
+        "\n[patch.\"https://github.com/ComlineProject/runtime\"]\n\
+         comline-runtime = {{ path = {runtime:?} }}\n"
+    )
 }

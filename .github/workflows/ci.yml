@@ -71,7 +71,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.85.0 --profile minimal
-      - run: cargo test --locked --verbose -p comline-codegen-rust --test compiles
+      - run: cargo test --locked --verbose -p comline-codegen-rust --test compiles --test corpus_compiles
         env:
           COMLINE_RUST_TOOLCHAIN: 1.85.0
 
