@@ -12,4 +12,4 @@ autobins = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-comline_std = { git = "https://github.com/ComlineProject/comline-rust", rev = "f762e5b1f0b121ed996f3d02118958f45e81570b" }
+comline_std = { git = "https://github.com/ComlineProject/comline-rust", rev = "3c553e256971a253895f059234fe19ceea725cea" }
