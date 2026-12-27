@@ -255,7 +255,7 @@ dependencies = [
 [[package]]
 name = "comline-runtime"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/runtime?rev=43642bf847e8085c9675192b49726d1e44bd715e#43642bf847e8085c9675192b49726d1e44bd715e"
+source = "git+https://github.com/ComlineProject/runtime?rev=4eac712f0c3695380c7c1e0d55236c5805849560#4eac712f0c3695380c7c1e0d55236c5805849560"
 dependencies = [
  "bytemuck",
  "comline-trace-host",
@@ -269,7 +269,7 @@ dependencies = [
 [[package]]
 name = "comline-trace-host"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/runtime?rev=43642bf847e8085c9675192b49726d1e44bd715e#43642bf847e8085c9675192b49726d1e44bd715e"
+source = "git+https://github.com/ComlineProject/runtime?rev=4eac712f0c3695380c7c1e0d55236c5805849560#4eac712f0c3695380c7c1e0d55236c5805849560"
 dependencies = [
  "rustix",
 ]
