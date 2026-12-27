@@ -216,8 +216,8 @@ fn the_wire_plumbing_is_hidden_and_the_entry_points_are_not() {
         (connection, "pub fn serve_on<"),
         (connection, "pub fn accept_on<"),
         (connection, "pub fn connect_on<"),
-        (connection, "pub type Connection<T, O = ()>"),
-        (connection, "pub type ConnectionBuilder<T, O = ()>"),
+        (connection, "pub type Connection<T, O = comline_runtime::observe::DefaultObserver>"),
+        (connection, "pub type ConnectionBuilder<T, O = comline_runtime::observe::DefaultObserver>"),
         (connection, "pub type Format"),
         (connection, "pub fn negotiated<"),
     ] {
@@ -294,15 +294,15 @@ fn the_aliases_name_the_connection_the_package_runs_on() {
         alias("envelope_call3", false),
         "pub type Format = comline_runtime::format::Packed;\n\
          pub type Envelope = comline_runtime::contract::Call3Envelope;\n\
-         pub type Connection<T, O = ()> = comline_runtime::connection::Connection<T, Format, Envelope, O>;\n\
-         pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;"
+         pub type Connection<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::Connection<T, Format, Envelope, O>;\n\
+         pub type ConnectionBuilder<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;"
     );
     assert_eq!(
         alias("connections_jsonrpc", false),
         "pub type Format = comline_runtime::format::Packed;\n\
          pub type Envelope = comline_runtime::envelope::JsonRpcEnvelope;\n\
-         pub type Connection<T, O = ()> = comline_runtime::connection::Connection<T, comline_runtime::format::Json, Envelope, O>;\n\
-         pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, comline_runtime::format::Json, Envelope, O>;"
+         pub type Connection<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::Connection<T, comline_runtime::format::Json, Envelope, O>;\n\
+         pub type ConnectionBuilder<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::ConnectionBuilder<T, comline_runtime::format::Json, Envelope, O>;"
     );
     // `comline.call@2` is the runtime's default envelope, named all the same:
     // the observer comes after it.
@@ -310,15 +310,15 @@ fn the_aliases_name_the_connection_the_package_runs_on() {
         alias("connections", false),
         "pub type Format = comline_runtime::format::Packed;\n\
          pub type Envelope = comline_runtime::contract::Call2Envelope;\n\
-         pub type Connection<T, O = ()> = comline_runtime::connection::Connection<T, Format, Envelope, O>;\n\
-         pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;"
+         pub type Connection<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::Connection<T, Format, Envelope, O>;\n\
+         pub type ConnectionBuilder<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;"
     );
     assert_eq!(
         alias("connections_async", true),
         "pub type Format = comline_runtime::format::Packed;\n\
          pub type Envelope = comline_runtime::contract::Call2Envelope;\n\
-         pub type Connection<T, O = ()> = comline_runtime::connection::AsyncConnection<T, Format, Envelope, O>;\n\
-         pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::AsyncConnectionBuilder<T, Format, Envelope, O>;"
+         pub type Connection<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::AsyncConnection<T, Format, Envelope, O>;\n\
+         pub type ConnectionBuilder<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::AsyncConnectionBuilder<T, Format, Envelope, O>;"
     );
 }
 

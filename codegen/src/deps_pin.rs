@@ -22,8 +22,11 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// `Reply` and `Answer` keep why a call was refused for it (`failed`,
 /// `dropped`). What an async handler sends before it returns goes out before
 /// its reply (#238), as on a blocking connection. The observer is told this
-/// side's package when the handshake starts (#241).
-pub const RUNTIME_REV: &str = "827556d051c13320dd129479224529b324fd6fbc";
+/// side's package when the handshake starts (#241). One that isn't named is
+/// `DefaultObserver` (#254), which generated types name as their default: in
+/// debug builds it records when `COMLINE_TRACE` asks for it, and in release
+/// builds it does nothing.
+pub const RUNTIME_REV: &str = "43642bf847e8085c9675192b49726d1e44bd715e";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of

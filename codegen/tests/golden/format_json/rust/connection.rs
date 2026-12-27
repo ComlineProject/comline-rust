@@ -27,12 +27,14 @@ pub type Envelope = comline_runtime::contract::Call2Envelope;
 
 /// The package's connection over the transport `T`: what [`accept`] and [`connect`]
 /// return, written `Connection<Tcp>`: [`Format`] over [`Envelope`]. `O` is the
-/// observer watching it, none by default.
-pub type Connection<T, O = ()> = comline_runtime::connection::Connection<T, Format, Envelope, O>;
+/// observer watching it: unless another is set, the runtime's
+/// [`DefaultObserver`](comline_runtime::observe::DefaultObserver), which does nothing
+/// in release builds.
+pub type Connection<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::Connection<T, Format, Envelope, O>;
 
 /// A [`Connection`] before its handshake, to set an observer on: what [`builder`]
 /// returns, and [`accept_on`], [`serve_on`] and [`connect_on`] open.
-pub type ConnectionBuilder<T, O = ()> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;
+pub type ConnectionBuilder<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;
 
 /// A protocol left out of [`Services`]: it isn't provided,
 /// and the connection has no dispatcher for it.

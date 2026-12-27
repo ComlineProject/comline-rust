@@ -256,6 +256,11 @@ fn per_protocol(name: &str) -> rust::Import {
 }
 
 
+/// The observer of a connection that's given none, by its whole path: it's only
+/// named in the package's own types, and so takes no name at the crate root.
+const DEFAULT_OBSERVER: &str = "comline_runtime::observe::DefaultObserver";
+
+
 /// `Format`, `CONNECTION_IR_HASH`, and the `Connection<T>` every signature
 /// below names, with its `Envelope`, which the observer's type comes after,
 /// and the `ConnectionBuilder` it's opened with.
@@ -270,7 +275,9 @@ fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
     let docs = format!(
         "The package's connection over the transport `T`: what [`accept`] and [`connect`]\n\
          return, written `Connection<Tcp>`: {encodes} over [`Envelope`]. `O` is the\n\
-         observer watching it, none by default."
+         observer watching it: unless another is set, the runtime's\n\
+         [`DefaultObserver`]({DEFAULT_OBSERVER}), which does nothing\n\
+         in release builds."
     );
 
     quote! {
@@ -296,13 +303,13 @@ fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
         })
 
         $(schema::render_docs(Some(&docs)))
-        pub type Connection<T, O = ()> = $(shape.conn())<T, $format, Envelope, O>;
+        pub type Connection<T, O = $DEFAULT_OBSERVER> = $(shape.conn())<T, $format, Envelope, O>;
 
         $(schema::render_docs(Some(
             "A [`Connection`] before its handshake, to set an observer on: what [`builder`]\n\
              returns, and [`accept_on`], [`serve_on`] and [`connect_on`] open."
         )))
-        pub type ConnectionBuilder<T, O = ()> = $(shape.conn())Builder<T, $format, Envelope, O>;
+        pub type ConnectionBuilder<T, O = $DEFAULT_OBSERVER> = $(shape.conn())Builder<T, $format, Envelope, O>;
     }
 }
 

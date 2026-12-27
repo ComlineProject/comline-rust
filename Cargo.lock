@@ -255,14 +255,23 @@ dependencies = [
 [[package]]
 name = "comline-runtime"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/runtime?rev=827556d051c13320dd129479224529b324fd6fbc#827556d051c13320dd129479224529b324fd6fbc"
+source = "git+https://github.com/ComlineProject/runtime?rev=43642bf847e8085c9675192b49726d1e44bd715e#43642bf847e8085c9675192b49726d1e44bd715e"
 dependencies = [
  "bytemuck",
+ "comline-trace-host",
  "portable-atomic",
  "rmp",
  "rmp-serde",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "comline-trace-host"
+version = "0.1.0"
+source = "git+https://github.com/ComlineProject/runtime?rev=43642bf847e8085c9675192b49726d1e44bd715e#43642bf847e8085c9675192b49726d1e44bd715e"
+dependencies = [
+ "rustix",
 ]
 
 [[package]]
