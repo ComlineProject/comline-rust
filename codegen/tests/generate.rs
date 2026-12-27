@@ -672,12 +672,17 @@ fn a_third_party_handshake_on_an_async_connection_runs_through_the_builder() {
             .contents
     };
     let (lib, link) = (file("src/lib.rs"), file("src/link.rs"));
-    for side in ["accept", "connect"] {
-        let open = format!(
+    assert!(
+        lib.contains(
             "comline_runtime::connection::AsyncConnection::builder(transport, Format::default(), \
-             comline_runtime::contract::Call2Envelope).options(options).{side}(&mut acme_encodings::Hello, CONNECTION_IR_HASH).await?"
-        );
+             comline_runtime::contract::Call2Envelope)\n"
+        ),
+        "{lib}"
+    );
+    for side in ["accept", "connect"] {
+        let open = format!("builder.{side}(&mut acme_encodings::Hello, CONNECTION_IR_HASH).await?");
         assert!(lib.contains(&open), "{lib}");
+        assert!(lib.contains(&format!("{side}_on(builder(transport).options(options)")), "{lib}");
     }
     assert!(
         !lib.contains("AsyncConnection::accept(") && !lib.contains("AsyncConnection::connect("),

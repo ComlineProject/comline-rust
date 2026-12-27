@@ -235,7 +235,7 @@ dependencies = [
 [[package]]
 name = "comline-runtime"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/runtime?rev=1f80db480cb2e03e37c57cf7a89ed8580c0722ab#1f80db480cb2e03e37c57cf7a89ed8580c0722ab"
+source = "git+https://github.com/ComlineProject/runtime?rev=f58802e619afb40a09d3897f6e21af633356e4f1#f58802e619afb40a09d3897f6e21af633356e4f1"
 dependencies = [
  "bytemuck",
  "portable-atomic",

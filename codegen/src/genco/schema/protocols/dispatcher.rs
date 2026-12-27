@@ -218,14 +218,15 @@ pub fn render_async_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::
             $(render_protocol_number(fcx, protocol))
 
             $(render_provide_docs(protocol))
-            pub fn provide_on<T, W, F>(
+            pub fn provide_on<T, W, F, O>(
                 self,
-                conn: &mut $(fcx.mark("AsyncConnection"))<T, W, F>,
+                conn: &mut $(fcx.mark("AsyncConnection"))<T, W, F, O>,
             ) -> $(&result)<(), $(&runtime_error)>
             where
                 T: $(fcx.mark("AsyncTransport")),
                 W: $(fcx.mark("WireFormat")) + Send + Sync + 'static,
                 F: $(fcx.mark("ConnectionEnvelope")) + Send + Sync + 'static,
+                O: $(fcx.mark("Observer")) + Send + 'static,
             {
                 conn.provide(Self::PROTOCOL, self)
             }

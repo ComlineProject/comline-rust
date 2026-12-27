@@ -872,6 +872,8 @@ impl Observer for Log {
 
     fn observe(&mut self, _: ConnectionId, observation: &Observation<'_>) {
         self.0.push(match *observation {
+            // The handshake's own frames aren't the calls'.
+            Observation::HandshakeDone { .. } => return self.0.clear(),
             Observation::Recovered { recovery: Recovery::ParamsRefused(error), .. } => Seen::Refused(error),
             Observation::Handled { outcome, .. } => Seen::Handled(outcome),
             Observation::Frame { direction: Direction::Sent, bytes: Some(bytes), .. } => Seen::Sent(bytes.to_vec()),
@@ -1650,13 +1652,14 @@ fn async_services_serve_every_protocol_on_one_connection() {
 }
 
 const ASYNC_SERVICES_BEHAVIOUR: &str = r##"
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 use comline_codegen_rust_compiletest::game::*;
 use comline_codegen_rust_compiletest::items::*;
-use comline_codegen_rust_compiletest::{connect, serve, ClientServices, Services};
+use comline_codegen_rust_compiletest::{builder, connect, connect_on, serve, serve_on, ClientServices, Services};
 use comline_runtime::connection::AsyncPeer;
+use comline_runtime::observe::Counter;
 use comline_runtime::transport::async_duplex;
 use comline_runtime::contract::Fault;
 
@@ -1703,14 +1706,50 @@ async fn one_connection_carries_every_protocol() {
     assert_eq!(AccountAsyncSender::new(&to_server).login("ana").await.unwrap(), 3);
     assert_eq!(PlayerAsyncSender::new(&to_server).level(3).await.unwrap(), 30);
     assert_eq!(InventoryAsyncSender::new(&to_server).count(4).await.unwrap(), 5);
-    // The one-way `changed` arrived before `count`'s reply, but its handler
-    // runs as a task of its own, so it may not have finished yet.
+    // The one-way `changed` may arrive after `count`'s reply, and its handler
+    // runs as a task of its own.
     let changed = tokio::task::spawn_blocking(move || changes.recv_timeout(Duration::from_secs(5)));
     assert_eq!(changed.await.unwrap(), Ok(5));
 
     to_server.close();
     client.await.unwrap().unwrap();
     server.await.unwrap().unwrap();
+}
+
+/// The same, each end opened from the package's `builder` with an observer:
+/// the client's is read through its handle, and the server's, which `serve_on`
+/// keeps, through the `Arc` it was given a clone of.
+#[tokio::test(flavor = "multi_thread")]
+async fn both_ends_of_a_connection_are_observed() {
+    let (dialler, acceptor) = async_duplex();
+    let on_server = Arc::new(Mutex::new(Counter::default()));
+    let services = Services { account: AccountImpl, player: PlayerImpl, inventory: InventoryImpl };
+    let server = tokio::spawn(serve_on(builder(acceptor).observer(on_server.clone()), services));
+
+    let (seen, changes) = mpsc::channel();
+    let services = ClientServices { events: EventsImpl(seen) };
+    let client = connect_on(builder(dialler).observer(Counter::default()), services).await.unwrap();
+    let to_server = client.handle();
+    let client = tokio::spawn(client.run());
+
+    assert_eq!(AccountAsyncSender::new(&to_server).login("ana").await.unwrap(), 3);
+    assert_eq!(InventoryAsyncSender::new(&to_server).count(4).await.unwrap(), 5);
+    // The one-way `changed` may arrive after `count`'s reply: count it too.
+    let changed = tokio::task::spawn_blocking(move || changes.recv_timeout(Duration::from_secs(5)));
+    assert_eq!(changed.await.unwrap(), Ok(5));
+
+    let on_client = to_server.with_observer(|seen| *seen);
+    to_server.close();
+    client.await.unwrap().unwrap();
+    server.await.unwrap().unwrap();
+    let on_server = *on_server.lock().unwrap();
+
+    // The client's two calls, and the one-way one `count` makes back.
+    assert_eq!((on_client.calls, on_client.replies, on_client.requests), (2, 2, 1));
+    assert_eq!((on_server.requests, on_server.calls, on_server.replies), (2, 1, 0));
+    // What one end sent, the other received.
+    assert_eq!((on_client.frames_sent, on_client.bytes_sent), (on_server.frames_received, on_server.bytes_received));
+    assert_eq!((on_server.frames_sent, on_server.bytes_sent), (on_client.frames_received, on_client.bytes_received));
 }
 "##;
 
@@ -3518,12 +3557,15 @@ fn an_async_side_provides_a_subset_and_its_hello_lists_that() {
 }
 
 const ASYNC_SUBSET_BEHAVIOUR: &str = r##"
+use std::sync::{Arc, Mutex};
+
 use comline_runtime::connection::AsyncPeer;
 use comline_runtime::contract::{CallError, Fault, Reason, RuntimeError, UnavailableCause};
+use comline_runtime::observe::Counter;
 use comline_runtime::transport::async_duplex;
 use subsettest::admin::{Admin, AdminAsyncSender, Alerts, AlertsAsyncSender};
 use subsettest::conformance::{Chat, ChatAsyncSender, ChatSendError, Events, EventsShownError};
-use subsettest::{accept, connect, serve, Absent, ClientServices, Services};
+use subsettest::{accept, accept_on, builder, connect, connect_on, serve, Absent, ClientServices, Services};
 
 struct ChatImpl;
 impl Chat for ChatImpl {
@@ -3574,6 +3616,35 @@ async fn a_protocol_left_out_is_not_on_the_connection() {
     to_server.close();
     client.await.unwrap().unwrap();
     let _ = server.await.unwrap();
+}
+
+/// Opened with an observer, both ends still keep what the handshake agreed and
+/// check their calls against it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_observed_connection_still_checks_its_calls() {
+    let refused = RuntimeError::Unavailable { cause: UnavailableCause::Refused(Reason::UnknownProtocol) };
+    let (dialler, acceptor) = async_duplex();
+    let on_server = Arc::new(Mutex::new(Counter::default()));
+    let observer = on_server.clone();
+    let server = tokio::spawn(async move {
+        let services = Services::new().with_chat(ChatImpl);
+        let conn = accept_on(builder(acceptor).observer(observer), services).await.unwrap();
+        assert_eq!(AlertsAsyncSender::new(&conn.weak_handle()).raised(1), Err(refused));
+        conn.run().await
+    });
+    let client = connect_on(builder(dialler).observer(Counter::default()), ClientServices::new()).await.unwrap();
+    let to_server = client.handle();
+    let client = tokio::spawn(client.run());
+
+    assert_eq!(AdminAsyncSender::new(&to_server).kick(1), Err(refused));
+    assert_eq!(ChatAsyncSender::new(&to_server).send(4).await.unwrap(), 5);
+    assert_eq!(to_server.with_observer(|seen| seen.calls), 1);
+
+    to_server.close();
+    client.await.unwrap().unwrap();
+    let _ = server.await.unwrap();
+    let on_server = on_server.lock().unwrap();
+    assert_eq!((on_server.calls, on_server.requests), (0, 1));
 }
 
 #[tokio::test(flavor = "multi_thread")]
