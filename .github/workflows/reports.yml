@@ -1,11 +1,12 @@
 name: Reports
 
-# Observatory reports: the generator's conformance claims. `features.json`,
-# which the conformance test (`codegen/tests/conformance.rs`) holds to each
-# commit, is published to the `reports` branch with the commit it measured, as
-# `rust-codegen.claims.json`, on every push to `main` and on a manual run. On a
-# pull request that changes this workflow it runs as a dry run, so the change
-# is proven before it merges.
+# Observatory reports: the generator's size, test coverage and compile time,
+# and its conformance claims. The claims are `features.json`, which the
+# conformance test (`codegen/tests/conformance.rs`) holds to each commit, with
+# the commit it measured. Each measuring job writes one JSON report and uploads
+# it; the `publish` job commits them all to the `reports` branch on every push
+# to `main` and on a manual run. On a pull request that changes this workflow
+# it runs as a dry run, so the change is proven before it merges.
 
 on:
   push:
@@ -22,9 +23,95 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
+  # The generator as a release ships it: the `dist` profile for wasm32-wasip1,
+  # without its symbols (the release puts those in an archive of their own).
+  size:
+    name: size
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust, as rust-toolchain.toml names it
+        run: |
+          rustup toolchain install
+          rustup target add wasm32-wasip1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - id: rustc
+        run: echo "version=$(rustc --version)" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: >-
+          cargo build --locked --profile dist --config 'profile.dist.strip="symbols"'
+          --target wasm32-wasip1 -p comline-codegen-rust --bin comline-gen-rust
+      - uses: Kinflou/langsframew/.github/actions/report-size@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
+        with:
+          output: reports/rust-codegen.size.json
+          toolchain: ${{ steps.rustc.outputs.version }}
+          artifacts: |
+            generator/wasm32-wasip1=target/wasm32-wasip1/dist/comline-gen-rust.wasm
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-size
+          path: reports/rust-codegen.size.json
+          if-no-files-found: error
+
+  coverage:
+    name: coverage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Kinflou/langsframew/.github/actions/report-rust-coverage@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
+        with:
+          output: reports/rust-codegen.coverage.json
+          args: --locked -p comline-codegen-rust
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-coverage
+          path: reports/rust-codegen.coverage.json
+          if-no-files-found: error
+
+  # No cache: it times a clean build, dependencies included.
+  compile:
+    name: compile time
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Kinflou/langsframew/.github/actions/report-rust-compile@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
+        with:
+          output: reports/rust-codegen.compile.json
+          args: --locked --release -p comline-codegen-rust
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: report-compile
+          path: reports/rust-codegen.compile.json
+          if-no-files-found: error
+
   publish:
     name: publish
+    needs: [size, coverage, compile]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -38,12 +125,17 @@ jobs:
           fetch-depth: 0
           # This job pushes to the reports branch with the checkout's token.
           persist-credentials: ${{ github.event_name != 'pull_request' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: report-*
+          path: reports
+          merge-multiple: true
       - name: Claims report
         run: |
           mkdir -p reports
           jq --arg commit "$GITHUB_SHA" '.commit = $commit' features.json > reports/rust-codegen.claims.json
       - uses: Kinflou/langsframew/.github/actions/publish-report@2637d7d2365be4631e1484ae30772f10634b81e9 # v0.7.0
         with:
-          reports: reports/rust-codegen.claims.json
+          reports: reports/rust-codegen.claims.json reports/rust-codegen.size.json reports/rust-codegen.coverage.json reports/rust-codegen.compile.json
           readme: .github/reports-branch.md
           dry-run: ${{ github.event_name == 'pull_request' }}
