@@ -21,8 +21,9 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// (runtime#182) and async (#236): it's the last type parameter of each, and
 /// `Reply` and `Answer` keep why a call was refused for it (`failed`,
 /// `dropped`). What an async handler sends before it returns goes out before
-/// its reply (#238), as on a blocking connection.
-pub const RUNTIME_REV: &str = "83136d7e133ec6366cc92ba6c7186ebe323cff94";
+/// its reply (#238), as on a blocking connection. The observer is told this
+/// side's package when the handshake starts (#241).
+pub const RUNTIME_REV: &str = "827556d051c13320dd129479224529b324fd6fbc";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of
