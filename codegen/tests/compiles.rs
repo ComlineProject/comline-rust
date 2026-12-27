@@ -872,6 +872,8 @@ impl Observer for Log {
 
     fn observe(&mut self, _: ConnectionId, observation: &Observation<'_>) {
         self.0.push(match *observation {
+            // The handshake's own frames aren't the calls'.
+            Observation::HandshakeDone { .. } => return self.0.clear(),
             Observation::Recovered { recovery: Recovery::ParamsRefused(error), .. } => Seen::Refused(error),
             Observation::Handled { outcome, .. } => Seen::Handled(outcome),
             Observation::Frame { direction: Direction::Sent, bytes: Some(bytes), .. } => Seen::Sent(bytes.to_vec()),
