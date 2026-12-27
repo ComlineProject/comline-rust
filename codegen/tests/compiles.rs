@@ -1706,8 +1706,8 @@ async fn one_connection_carries_every_protocol() {
     assert_eq!(AccountAsyncSender::new(&to_server).login("ana").await.unwrap(), 3);
     assert_eq!(PlayerAsyncSender::new(&to_server).level(3).await.unwrap(), 30);
     assert_eq!(InventoryAsyncSender::new(&to_server).count(4).await.unwrap(), 5);
-    // The one-way `changed` arrived before `count`'s reply, but its handler
-    // runs as a task of its own, so it may not have finished yet.
+    // The one-way `changed` may arrive after `count`'s reply, and its handler
+    // runs as a task of its own.
     let changed = tokio::task::spawn_blocking(move || changes.recv_timeout(Duration::from_secs(5)));
     assert_eq!(changed.await.unwrap(), Ok(5));
 
@@ -1726,7 +1726,7 @@ async fn both_ends_of_a_connection_are_observed() {
     let services = Services { account: AccountImpl, player: PlayerImpl, inventory: InventoryImpl };
     let server = tokio::spawn(serve_on(builder(acceptor).observer(on_server.clone()), services));
 
-    let (seen, _changes) = mpsc::channel();
+    let (seen, changes) = mpsc::channel();
     let services = ClientServices { events: EventsImpl(seen) };
     let client = connect_on(builder(dialler).observer(Counter::default()), services).await.unwrap();
     let to_server = client.handle();
@@ -1734,6 +1734,9 @@ async fn both_ends_of_a_connection_are_observed() {
 
     assert_eq!(AccountAsyncSender::new(&to_server).login("ana").await.unwrap(), 3);
     assert_eq!(InventoryAsyncSender::new(&to_server).count(4).await.unwrap(), 5);
+    // The one-way `changed` may arrive after `count`'s reply: count it too.
+    let changed = tokio::task::spawn_blocking(move || changes.recv_timeout(Duration::from_secs(5)));
+    assert_eq!(changed.await.unwrap(), Ok(5));
 
     let on_client = to_server.with_observer(|seen| *seen);
     to_server.close();
