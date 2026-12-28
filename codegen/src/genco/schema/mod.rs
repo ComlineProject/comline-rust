@@ -167,7 +167,7 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
                 "Digest of every schema in the package — what a connection's handshake\n\
                  checks, so both ends agree on each protocol's number."
             )))
-            pub const CONNECTION_IR_HASH: u64 = $(format!("{:#018x}", connections::connection_ir_hash(&ctx.hashed)));
+            pub const CONNECTION_IR_HASH: u64 = $(format!("{:#018x}", connections::connection_ir_hash(&req.schemas)));
         }
         tokens.line();
     }

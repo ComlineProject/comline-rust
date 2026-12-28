@@ -29,12 +29,9 @@ pub struct Context<'r> {
     pub req: &'r GenerateRequest,
 
     /// Only the schemas this crate emits; `req.schemas` stays what every
-    /// reference resolves against.
+    /// reference resolves against, and what the connection hash covers: the
+    /// peer may emit others.
     pub emitted: Cow<'r, [(String, Vec<FrozenUnit>)]>,
-
-    /// What the package's connection hash covers: `emitted`, with the linked
-    /// dependencies' schemas too ([`linking::Split::hashed`]).
-    pub hashed: Cow<'r, [(String, Vec<FrozenUnit>)]>,
 
     /// `external_std` was on and std was in the request.
     pub needs_std_dependency: bool,
@@ -74,7 +71,6 @@ impl<'r> Context<'r> {
         let ctx = Self {
             req,
             emitted: split.emitted,
-            hashed: split.hashed,
             needs_std_dependency: split.needs_std_dependency,
             validation,
             package_path,
