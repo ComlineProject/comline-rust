@@ -1981,6 +1981,26 @@ fn code_mode_names_the_runtime_dependency_validation_needs() {
     );
 }
 
+/// A protocol's code shows that it needs the runtime, but only the note says
+/// which revision.
+#[test]
+fn code_mode_names_the_runtime_revision_a_protocol_needs() {
+    let schemas = vec![("rpc".to_string(), one_plain_protocol("Rpc"))];
+    let src = generate_rust(&code_req(&schemas)).unwrap().remove(0).contents;
+    assert!(
+        src.starts_with(
+            "// This file uses `comline_runtime` - add it to your Cargo.toml:\n\
+             // comline-runtime = { git = \"https://github.com/ComlineProject/runtime\", rev = \""
+        ),
+        "{src}"
+    );
+
+    // With `async`, the one line has the feature too.
+    let asynchronous = GenerateRequest { async_api: true, ..code_req(&schemas) };
+    let src = generate_rust(&asynchronous).unwrap().remove(0).contents;
+    assert_eq!(src.matches("// comline-runtime = ").count(), 1, "{src}");
+}
+
 #[test]
 fn lib_mode_depends_on_the_runtime_for_validation_alone() {
     let schemas = validated(NON_EMPTY);
