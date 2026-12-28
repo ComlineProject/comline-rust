@@ -15,12 +15,12 @@ use comline_runtime::contract::RuntimeError;
 use comline_runtime::observe::Observer;
 use comline_runtime::transport::Transport;
 
-/// The package's wire format (`wire.format`).
-pub type Format = comline_runtime::format::Packed;
-
 /// Digest of every schema in the package — what a connection's handshake
 /// checks, so both ends agree on each protocol's number.
 pub const CONNECTION_IR_HASH: u64 = 0x6e461c1558d7a5ee;
+
+/// The package's wire format (`wire.format`).
+pub type Format = comline_runtime::format::Packed;
 
 /// The envelope the package's connection runs on (`comline.call@2`).
 pub type Envelope = comline_runtime::contract::Call2Envelope;
@@ -35,69 +35,6 @@ pub type Connection<T, O = comline_runtime::observe::DefaultObserver> = comline_
 /// A [`Connection`] before its handshake, to set an observer on: what [`builder`]
 /// returns, and [`accept_on`], [`serve_on`] and [`connect_on`] open.
 pub type ConnectionBuilder<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;
-
-/// A protocol left out of [`Services`]: it isn't provided,
-/// and the connection has no dispatcher for it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Absent;
-
-/// What provides `conformance::Social` in [`Services`]: its trait's implementor, or [`Absent`].
-#[doc(hidden)]
-pub trait ProvideConformanceSocial {
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
-}
-
-impl ProvideConformanceSocial for Absent {
-    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        Ok(())
-    }
-}
-
-impl<P: crate::conformance::Social + 'static> ProvideConformanceSocial for P {
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        crate::conformance::SocialDispatcher(self).provide_on(conn)
-    }
-}
-
-/// What the accepting side provides: one field per protocol. Every field is a
-/// protocol's implementation, or [`Absent`] to leave the protocol out;
-/// `Services::new()` has them all absent, and `with_<field>` provides one.
-pub struct Services<Social> {
-    pub social: Social,
-}
-
-impl Services<Absent> {
-    /// Nothing provided yet.
-    pub fn new() -> Self {
-        Services {
-            social: Absent,
-        }
-    }
-}
-
-impl Default for Services<Absent> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl<Social> Services<Social> {
-    /// Provide `conformance::Social` with `provider`, in place of what was there.
-    pub fn with_social<P: crate::conformance::Social + 'static>(self, provider: P) -> Services<P> {
-        Services {
-            social: provider,
-        }
-    }
-}
-
-impl<Social: ProvideConformanceSocial> Services<Social> {
-    /// Provide every protocol given on `conn`: the peer's calls to them come here.
-    /// The protocols left [`Absent`] aren't provided.
-    pub fn provide_on<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        ProvideConformanceSocial::provide(self.social, conn)?;
-        Ok(())
-    }
-}
 
 /// The package's connection over `transport`, not open yet. Give it an
 /// observer with `.observer(..)`, then open it with [`accept_on`],
@@ -144,4 +81,67 @@ pub fn connect<T: Transport>(transport: T) -> Result<Connection<T>, RuntimeError
 pub fn connect_on<T: Transport, O: Observer>(builder: ConnectionBuilder<T, O>) -> Result<Connection<T, O>, RuntimeError> {
     let conn = builder.connect(&mut comline_runtime::handshake::Handshake1, CONNECTION_IR_HASH)?;
     Ok(conn)
+}
+
+/// What the accepting side provides: one field per protocol. Every field is a
+/// protocol's implementation, or [`Absent`] to leave the protocol out;
+/// `Services::new()` has them all absent, and `with_<field>` provides one.
+pub struct Services<Social> {
+    pub social: Social,
+}
+
+impl Services<Absent> {
+    /// Nothing provided yet.
+    pub fn new() -> Self {
+        Services {
+            social: Absent,
+        }
+    }
+}
+
+impl Default for Services<Absent> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<Social> Services<Social> {
+    /// Provide `conformance::Social` with `provider`, in place of what was there.
+    pub fn with_social<P: crate::conformance::Social + 'static>(self, provider: P) -> Services<P> {
+        Services {
+            social: provider,
+        }
+    }
+}
+
+impl<Social: ProvideConformanceSocial> Services<Social> {
+    /// Provide every protocol given on `conn`: the peer's calls to them come here.
+    /// The protocols left [`Absent`] aren't provided.
+    pub fn provide_on<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        ProvideConformanceSocial::provide(self.social, conn)?;
+        Ok(())
+    }
+}
+
+/// A protocol left out of [`Services`]: it isn't provided,
+/// and the connection has no dispatcher for it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Absent;
+
+/// What provides `conformance::Social` in [`Services`]: its trait's implementor, or [`Absent`].
+#[doc(hidden)]
+pub trait ProvideConformanceSocial {
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
+}
+
+impl ProvideConformanceSocial for Absent {
+    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+}
+
+impl<P: crate::conformance::Social + 'static> ProvideConformanceSocial for P {
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        crate::conformance::SocialDispatcher(self).provide_on(conn)
+    }
 }

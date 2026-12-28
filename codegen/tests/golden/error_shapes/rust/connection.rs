@@ -15,12 +15,12 @@ use comline_runtime::contract::RuntimeError;
 use comline_runtime::observe::Observer;
 use comline_runtime::transport::Transport;
 
-/// The package's wire format (`wire.format`).
-pub type Format = comline_runtime::format::Packed;
-
 /// Digest of every schema in the package — what a connection's handshake
 /// checks, so both ends agree on each protocol's number.
 pub const CONNECTION_IR_HASH: u64 = 0x6fc29e1014b9b9c8;
+
+/// The package's wire format (`wire.format`).
+pub type Format = comline_runtime::format::Packed;
 
 /// The envelope the package's connection runs on (`comline.call@2`).
 pub type Envelope = comline_runtime::contract::Call2Envelope;
@@ -36,45 +36,51 @@ pub type Connection<T, O = comline_runtime::observe::DefaultObserver> = comline_
 /// returns, and [`accept_on`], [`serve_on`] and [`connect_on`] open.
 pub type ConnectionBuilder<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;
 
-/// A protocol left out of [`Services`]: it isn't provided,
-/// and the connection has no dispatcher for it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Absent;
-
-/// What provides `conformance::Multi` in [`Services`]: its trait's implementor, or [`Absent`].
-#[doc(hidden)]
-pub trait ProvideConformanceMulti {
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
+/// The package's connection over `transport`, not open yet. Give it an
+/// observer with `.observer(..)`, then open it with [`accept_on`],
+/// [`serve_on`] or [`connect_on`].
+pub fn builder<T: Transport>(transport: T) -> ConnectionBuilder<T> {
+    comline_runtime::connection::Connection::builder(transport, Format::default(), comline_runtime::contract::Call2Envelope)
 }
 
-impl ProvideConformanceMulti for Absent {
-    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        Ok(())
-    }
+/// Accept a connection over `transport`: run the handshake, then provide
+/// every protocol in `services` on it. The connection comes back not yet
+/// served, for a server that calls the client first, or serves one call at
+/// a time.
+pub fn accept<T: Transport, Multi: ProvideConformanceMulti, Quiet: ProvideConformanceQuiet>(transport: T, services: Services<Multi, Quiet>) -> Result<Connection<T>, RuntimeError> {
+    accept_on(builder(transport), services)
 }
 
-impl<P: crate::conformance::Multi + 'static> ProvideConformanceMulti for P {
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        crate::conformance::MultiDispatcher(self).provide_on(conn)
-    }
+/// [`accept`], over a connection set up with [`builder`].
+pub fn accept_on<T: Transport, O: Observer, Multi: ProvideConformanceMulti, Quiet: ProvideConformanceQuiet>(builder: ConnectionBuilder<T, O>, services: Services<Multi, Quiet>) -> Result<Connection<T, O>, RuntimeError> {
+    let mut conn = builder.accept(&mut comline_runtime::handshake::Handshake1, CONNECTION_IR_HASH)?;
+    services.provide_on(&mut conn)?;
+    Ok(conn)
 }
 
-/// What provides `conformance::Quiet` in [`Services`]: its trait's implementor, or [`Absent`].
-#[doc(hidden)]
-pub trait ProvideConformanceQuiet {
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
+/// [`accept`], then serve every call until the peer leaves.
+pub fn serve<T: Transport, Multi: ProvideConformanceMulti, Quiet: ProvideConformanceQuiet>(transport: T, services: Services<Multi, Quiet>) -> Result<(), RuntimeError> {
+    serve_on(builder(transport), services)
 }
 
-impl ProvideConformanceQuiet for Absent {
-    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        Ok(())
-    }
+/// [`serve`], over a connection set up with [`builder`].
+///
+/// The observer goes when the connection ends: lend it, with
+/// `.observer(&mut observer)`, to read it afterwards.
+pub fn serve_on<T: Transport, O: Observer, Multi: ProvideConformanceMulti, Quiet: ProvideConformanceQuiet>(builder: ConnectionBuilder<T, O>, services: Services<Multi, Quiet>) -> Result<(), RuntimeError> {
+    accept_on(builder, services)?.serve()
 }
 
-impl<P: crate::conformance::Quiet + 'static> ProvideConformanceQuiet for P {
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        crate::conformance::QuietDispatcher(self).provide_on(conn)
-    }
+/// Dial over `transport`: run the handshake. Call the server's protocols
+/// through their senders.
+pub fn connect<T: Transport>(transport: T) -> Result<Connection<T>, RuntimeError> {
+    connect_on(builder(transport))
+}
+
+/// [`connect`], over a connection set up with [`builder`].
+pub fn connect_on<T: Transport, O: Observer>(builder: ConnectionBuilder<T, O>) -> Result<Connection<T, O>, RuntimeError> {
+    let conn = builder.connect(&mut comline_runtime::handshake::Handshake1, CONNECTION_IR_HASH)?;
+    Ok(conn)
 }
 
 /// What the accepting side provides: one field per protocol. Every field is a
@@ -128,49 +134,43 @@ impl<Multi: ProvideConformanceMulti, Quiet: ProvideConformanceQuiet> Services<Mu
     }
 }
 
-/// The package's connection over `transport`, not open yet. Give it an
-/// observer with `.observer(..)`, then open it with [`accept_on`],
-/// [`serve_on`] or [`connect_on`].
-pub fn builder<T: Transport>(transport: T) -> ConnectionBuilder<T> {
-    comline_runtime::connection::Connection::builder(transport, Format::default(), comline_runtime::contract::Call2Envelope)
+/// A protocol left out of [`Services`]: it isn't provided,
+/// and the connection has no dispatcher for it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Absent;
+
+/// What provides `conformance::Multi` in [`Services`]: its trait's implementor, or [`Absent`].
+#[doc(hidden)]
+pub trait ProvideConformanceMulti {
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
 }
 
-/// Accept a connection over `transport`: run the handshake, then provide
-/// every protocol in `services` on it. The connection comes back not yet
-/// served, for a server that calls the client first, or serves one call at
-/// a time.
-pub fn accept<T: Transport, Multi: ProvideConformanceMulti, Quiet: ProvideConformanceQuiet>(transport: T, services: Services<Multi, Quiet>) -> Result<Connection<T>, RuntimeError> {
-    accept_on(builder(transport), services)
+impl ProvideConformanceMulti for Absent {
+    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        Ok(())
+    }
 }
 
-/// [`accept`], over a connection set up with [`builder`].
-pub fn accept_on<T: Transport, O: Observer, Multi: ProvideConformanceMulti, Quiet: ProvideConformanceQuiet>(builder: ConnectionBuilder<T, O>, services: Services<Multi, Quiet>) -> Result<Connection<T, O>, RuntimeError> {
-    let mut conn = builder.accept(&mut comline_runtime::handshake::Handshake1, CONNECTION_IR_HASH)?;
-    services.provide_on(&mut conn)?;
-    Ok(conn)
+impl<P: crate::conformance::Multi + 'static> ProvideConformanceMulti for P {
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        crate::conformance::MultiDispatcher(self).provide_on(conn)
+    }
 }
 
-/// [`accept`], then serve every call until the peer leaves.
-pub fn serve<T: Transport, Multi: ProvideConformanceMulti, Quiet: ProvideConformanceQuiet>(transport: T, services: Services<Multi, Quiet>) -> Result<(), RuntimeError> {
-    serve_on(builder(transport), services)
+/// What provides `conformance::Quiet` in [`Services`]: its trait's implementor, or [`Absent`].
+#[doc(hidden)]
+pub trait ProvideConformanceQuiet {
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
 }
 
-/// [`serve`], over a connection set up with [`builder`].
-///
-/// The observer goes when the connection ends: lend it, with
-/// `.observer(&mut observer)`, to read it afterwards.
-pub fn serve_on<T: Transport, O: Observer, Multi: ProvideConformanceMulti, Quiet: ProvideConformanceQuiet>(builder: ConnectionBuilder<T, O>, services: Services<Multi, Quiet>) -> Result<(), RuntimeError> {
-    accept_on(builder, services)?.serve()
+impl ProvideConformanceQuiet for Absent {
+    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        Ok(())
+    }
 }
 
-/// Dial over `transport`: run the handshake. Call the server's protocols
-/// through their senders.
-pub fn connect<T: Transport>(transport: T) -> Result<Connection<T>, RuntimeError> {
-    connect_on(builder(transport))
-}
-
-/// [`connect`], over a connection set up with [`builder`].
-pub fn connect_on<T: Transport, O: Observer>(builder: ConnectionBuilder<T, O>) -> Result<Connection<T, O>, RuntimeError> {
-    let conn = builder.connect(&mut comline_runtime::handshake::Handshake1, CONNECTION_IR_HASH)?;
-    Ok(conn)
+impl<P: crate::conformance::Quiet + 'static> ProvideConformanceQuiet for P {
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        crate::conformance::QuietDispatcher(self).provide_on(conn)
+    }
 }

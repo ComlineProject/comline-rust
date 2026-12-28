@@ -18,12 +18,12 @@ use comline_runtime::handshake::per_protocol;
 use comline_runtime::observe::Observer;
 use comline_runtime::transport::Transport;
 
-/// The package's wire format (`wire.format`).
-pub type Format = comline_runtime::format::Packed;
-
 /// Digest of every schema in the package — what a connection's handshake
 /// checks, so both ends agree on each protocol's number.
 pub const CONNECTION_IR_HASH: u64 = 0x25ae4da556bd5773;
+
+/// The package's wire format (`wire.format`).
+pub type Format = comline_runtime::format::Packed;
 
 /// The envelope the package's connection runs on (`comline.call@3`).
 pub type Envelope = comline_runtime::contract::Call3Envelope;
@@ -42,214 +42,57 @@ pub type Connection<T, O = comline_runtime::observe::DefaultObserver> = comline_
 /// returns, and [`accept_on`], [`serve_on`] and [`connect_on`] open.
 pub type ConnectionBuilder<T, O = comline_runtime::observe::DefaultObserver> = comline_runtime::connection::ConnectionBuilder<T, Format, Envelope, O>;
 
-/// What this end tells the peer about the package, whichever protocols it lists: version 0.1.0
-/// of package `0123456789abcdef0123456789abcdef`, as its build history records it, and the connection's wire entries.
-/// [`handshake`] adds the protocols this end provides and calls, one `P_` entry each.
-#[doc(hidden)]
-pub const PACKAGE: per_protocol::PackageFacts<'static> = per_protocol::PackageFacts {
-    package_id: per_protocol::Hash128([0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef]),
-    version: per_protocol::Release::new(0, 1, 0),
-    pre: "",
-    wire: &[
-        per_protocol::WireEntry { kind: per_protocol::WireKind::Format, param_hash: per_protocol::Hash128([0x52, 0x18, 0x5f, 0xd6, 0x09, 0x92, 0xad, 0x43, 0x02, 0x9c, 0xc2, 0x99, 0x62, 0xb3, 0xaf, 0xb4]) },
-        per_protocol::WireEntry { kind: per_protocol::WireKind::Envelope, param_hash: per_protocol::Hash128([0x4e, 0x6e, 0xde, 0x7c, 0xc8, 0xf5, 0xaa, 0x52, 0xce, 0x16, 0x9f, 0x9e, 0x65, 0x67, 0x40, 0xe2]) },
-        per_protocol::WireEntry { kind: per_protocol::WireKind::Handshake, param_hash: per_protocol::Hash128([0x58, 0x80, 0x9a, 0xaf, 0x4b, 0x47, 0xd5, 0x6c, 0x69, 0xb2, 0xc1, 0xfc, 0x9d, 0x43, 0x30, 0xc1]) },
-    ],
-};
-
-/// `conformance::Chat`, line 0.1.0, wire number 0: `send` 1, `leave` 0
-#[doc(hidden)]
-pub const P_CONFORMANCE_CHAT: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
-    number: 0,
-    line: per_protocol::Release::new(0, 1, 0),
-    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
-    functions: &[0, 1],
-};
-
-/// `conformance::Events`, line 0.1.0, wire number 1: `shown` 0
-#[doc(hidden)]
-pub const P_CONFORMANCE_EVENTS: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
-    number: 1,
-    line: per_protocol::Release::new(0, 1, 0),
-    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
-    functions: &[0],
-};
-
-/// `conformance::admin::Admin`, line 0.1.0, wire number 2: `kick` 1, `ban` 0
-#[doc(hidden)]
-pub const P_CONFORMANCE_ADMIN_ADMIN: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
-    number: 2,
-    line: per_protocol::Release::new(0, 1, 0),
-    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
-    functions: &[0, 1],
-};
-
-/// `conformance::admin::Alerts`, line 0.1.0, wire number 3: `raised` 0
-#[doc(hidden)]
-pub const P_CONFORMANCE_ADMIN_ALERTS: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
-    number: 3,
-    line: per_protocol::Release::new(0, 1, 0),
-    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
-    functions: &[0],
-};
-
-/// The `comline.handshake@2` handshake's parameters, as the package writes them.
-const HANDSHAKE_PARAMS: &[(&str, &str)] = &[];
-
-/// The `comline.handshake@2` handshake, listing the protocols `provided` and `called` and no others:
-/// the peer refuses a listed protocol it doesn't have, and a protocol left out is
-/// neither provided nor called on the connection.
-#[doc(hidden)]
-pub fn handshake(provided: &[per_protocol::ProtocolEntry<'_>], called: &[per_protocol::ProtocolEntry<'_>]) -> Result<Handshake, RuntimeError> {
-    <Handshake as per_protocol::PerProtocolHandshake>::for_protocols(HANDSHAKE_PARAMS, &PACKAGE, provided, called)
+/// The package's connection over `transport`, not open yet. Give it an
+/// observer with `.observer(..)`, then open it with [`accept_on`],
+/// [`serve_on`] or [`connect_on`].
+pub fn builder<T: Transport>(transport: T) -> ConnectionBuilder<T> {
+    comline_runtime::connection::Connection::builder(transport, Format::default(), comline_runtime::contract::Call3Envelope)
 }
 
-/// The package's protocols on the connection, by wire number.
-const PROTOCOLS: &[(u16, &str)] = &[(0, "conformance::Chat"), (1, "conformance::Events"), (2, "conformance::admin::Admin"), (3, "conformance::admin::Alerts")];
-
-fn protocol_path(number: u16) -> &'static str {
-    PROTOCOLS.iter().find(|(n, _)| *n == number).map_or("?", |(_, path)| path)
+/// Accept a connection over `transport`: run the handshake, then provide
+/// every protocol in `services` on it. The connection comes back not yet
+/// served, for a server that calls the client first, or serves one call at
+/// a time.
+pub fn accept<T: Transport, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(transport: T, services: Services<Chat, Admin>) -> Result<Connection<T>, RuntimeError> {
+    accept_on(builder(transport), services)
 }
 
-/// What the `comline.handshake@2` handshake agreed, which `accept` / `connect` keep in
-/// the connection's extensions.
-#[derive(Debug, Clone)]
-pub struct Negotiation {
-    pub negotiated: per_protocol::Negotiated,
+/// [`accept`], over a connection set up with [`builder`].
+pub fn accept_on<T: Transport, O: Observer, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(builder: ConnectionBuilder<T, O>, services: Services<Chat, Admin>) -> Result<Connection<T, O>, RuntimeError> {
+    let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_EVENTS, P_CONFORMANCE_ADMIN_ALERTS])?;
+    let mut conn = builder.accept(&mut handshake, CONNECTION_IR_HASH)?;
+    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")) });
+    services.provide_on(&mut conn)?;
+    Ok(conn)
 }
 
-/// What the connection's `comline.handshake@2` handshake agreed, if `accept` / `connect`
-/// opened it.
-pub fn negotiated<P: Peer>(peer: &mut P) -> Option<per_protocol::Negotiated> {
-    let extensions = peer.extensions();
-    extensions.get::<Negotiation>().map(|n| n.negotiated.clone())
+/// [`accept`], then serve every call until the peer leaves.
+pub fn serve<T: Transport, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(transport: T, services: Services<Chat, Admin>) -> Result<(), RuntimeError> {
+    serve_on(builder(transport), services)
 }
 
-/// The protocols that connected although the handshake found something to
-/// warn about, by path.
-pub fn warnings<P: Peer>(peer: &mut P) -> Vec<&'static str> {
-    let extensions = peer.extensions();
-    match extensions.get::<Negotiation>() {
-        Some(n) => n.negotiated.warnings.iter().map(|p| protocol_path(*p)).collect(),
-        None => Vec::new(),
-    }
+/// [`serve`], over a connection set up with [`builder`].
+///
+/// The observer goes when the connection ends: lend it, with
+/// `.observer(&mut observer)`, to read it afterwards.
+pub fn serve_on<T: Transport, O: Observer, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(builder: ConnectionBuilder<T, O>, services: Services<Chat, Admin>) -> Result<(), RuntimeError> {
+    accept_on(builder, services)?.serve()
 }
 
-/// Whether `function` of `protocol` may be called: what each sender runs
-/// before it writes a request. A connection opened some other way than
-/// `accept` / `connect` has nothing to check against, and every call goes.
-#[doc(hidden)]
-pub fn check_call<P: Peer>(peer: &mut P, protocol: u16, function: u16) -> Result<(), RuntimeError> {
-    let extensions = peer.extensions();
-    let Some(n) = extensions.get::<Negotiation>() else {
-        return Ok(());
-    };
-    n.negotiated.check_call(protocol, function)
+/// Dial over `transport`: run the handshake, then provide every protocol in
+/// `services`, which the server calls. Call the server's protocols through
+/// their senders.
+pub fn connect<T: Transport, Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts>(transport: T, services: ClientServices<Events, Alerts>) -> Result<Connection<T>, RuntimeError> {
+    connect_on(builder(transport), services)
 }
 
-/// A protocol left out of [`Services`] or [`ClientServices`]: it isn't provided,
-/// and the `comline.handshake@2` handshake doesn't list it unless this end calls it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Absent;
-
-/// What provides `conformance::Chat` in [`Services`]: its trait's implementor, or [`Absent`].
-#[doc(hidden)]
-pub trait ProvideConformanceChat {
-    /// Its entry in the protocols the handshake lists, when something provides it.
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
-}
-
-impl ProvideConformanceChat for Absent {
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
-    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        Ok(())
-    }
-}
-
-impl<P: crate::conformance::Chat + 'static> ProvideConformanceChat for P {
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_CHAT);
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_CHAT.number)) {
-            return Ok(());
-        }
-        crate::conformance::ChatDispatcher(self).provide_on(conn)
-    }
-}
-
-/// What provides `conformance::admin::Admin` in [`Services`]: its trait's implementor, or [`Absent`].
-#[doc(hidden)]
-pub trait ProvideConformanceAdminAdmin {
-    /// Its entry in the protocols the handshake lists, when something provides it.
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
-}
-
-impl ProvideConformanceAdminAdmin for Absent {
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
-    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        Ok(())
-    }
-}
-
-impl<P: crate::conformance::admin::Admin + 'static> ProvideConformanceAdminAdmin for P {
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_ADMIN_ADMIN);
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_ADMIN_ADMIN.number)) {
-            return Ok(());
-        }
-        crate::conformance::admin::AdminDispatcher(self).provide_on(conn)
-    }
-}
-
-/// What provides `conformance::Events` in [`ClientServices`]: its trait's implementor, or [`Absent`].
-#[doc(hidden)]
-pub trait ProvideConformanceEvents {
-    /// Its entry in the protocols the handshake lists, when something provides it.
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
-}
-
-impl ProvideConformanceEvents for Absent {
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
-    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        Ok(())
-    }
-}
-
-impl<P: crate::conformance::Events + 'static> ProvideConformanceEvents for P {
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_EVENTS);
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_EVENTS.number)) {
-            return Ok(());
-        }
-        crate::conformance::EventsDispatcher(self).provide_on(conn)
-    }
-}
-
-/// What provides `conformance::admin::Alerts` in [`ClientServices`]: its trait's implementor, or [`Absent`].
-#[doc(hidden)]
-pub trait ProvideConformanceAdminAlerts {
-    /// Its entry in the protocols the handshake lists, when something provides it.
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
-}
-
-impl ProvideConformanceAdminAlerts for Absent {
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
-    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        Ok(())
-    }
-}
-
-impl<P: crate::conformance::admin::Alerts + 'static> ProvideConformanceAdminAlerts for P {
-    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_ADMIN_ALERTS);
-    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
-        if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_ADMIN_ALERTS.number)) {
-            return Ok(());
-        }
-        crate::conformance::admin::AlertsDispatcher(self).provide_on(conn)
-    }
+/// [`connect`], over a connection set up with [`builder`].
+pub fn connect_on<T: Transport, O: Observer, Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts>(builder: ConnectionBuilder<T, O>, services: ClientServices<Events, Alerts>) -> Result<Connection<T, O>, RuntimeError> {
+    let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_CHAT, P_CONFORMANCE_ADMIN_ADMIN])?;
+    let mut conn = builder.connect(&mut handshake, CONNECTION_IR_HASH)?;
+    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")) });
+    services.provide_on(&mut conn)?;
+    Ok(conn)
 }
 
 /// What the accepting side provides: one field per protocol. Every field is a
@@ -368,55 +211,212 @@ impl<Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts> Cl
     }
 }
 
-/// The package's connection over `transport`, not open yet. Give it an
-/// observer with `.observer(..)`, then open it with [`accept_on`],
-/// [`serve_on`] or [`connect_on`].
-pub fn builder<T: Transport>(transport: T) -> ConnectionBuilder<T> {
-    comline_runtime::connection::Connection::builder(transport, Format::default(), comline_runtime::contract::Call3Envelope)
+/// A protocol left out of [`Services`] or [`ClientServices`]: it isn't provided,
+/// and the `comline.handshake@2` handshake doesn't list it unless this end calls it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Absent;
+
+/// What the `comline.handshake@2` handshake agreed, which `accept` / `connect` keep in
+/// the connection's extensions.
+#[derive(Debug, Clone)]
+pub struct Negotiation {
+    pub negotiated: per_protocol::Negotiated,
 }
 
-/// Accept a connection over `transport`: run the handshake, then provide
-/// every protocol in `services` on it. The connection comes back not yet
-/// served, for a server that calls the client first, or serves one call at
-/// a time.
-pub fn accept<T: Transport, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(transport: T, services: Services<Chat, Admin>) -> Result<Connection<T>, RuntimeError> {
-    accept_on(builder(transport), services)
+/// What the connection's `comline.handshake@2` handshake agreed, if `accept` / `connect`
+/// opened it.
+pub fn negotiated<P: Peer>(peer: &mut P) -> Option<per_protocol::Negotiated> {
+    let extensions = peer.extensions();
+    extensions.get::<Negotiation>().map(|n| n.negotiated.clone())
 }
 
-/// [`accept`], over a connection set up with [`builder`].
-pub fn accept_on<T: Transport, O: Observer, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(builder: ConnectionBuilder<T, O>, services: Services<Chat, Admin>) -> Result<Connection<T, O>, RuntimeError> {
-    let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_EVENTS, P_CONFORMANCE_ADMIN_ALERTS])?;
-    let mut conn = builder.accept(&mut handshake, CONNECTION_IR_HASH)?;
-    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")) });
-    services.provide_on(&mut conn)?;
-    Ok(conn)
+/// The protocols that connected although the handshake found something to
+/// warn about, by path.
+pub fn warnings<P: Peer>(peer: &mut P) -> Vec<&'static str> {
+    let extensions = peer.extensions();
+    match extensions.get::<Negotiation>() {
+        Some(n) => n.negotiated.warnings.iter().map(|p| protocol_path(*p)).collect(),
+        None => Vec::new(),
+    }
 }
 
-/// [`accept`], then serve every call until the peer leaves.
-pub fn serve<T: Transport, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(transport: T, services: Services<Chat, Admin>) -> Result<(), RuntimeError> {
-    serve_on(builder(transport), services)
+/// What provides `conformance::Chat` in [`Services`]: its trait's implementor, or [`Absent`].
+#[doc(hidden)]
+pub trait ProvideConformanceChat {
+    /// Its entry in the protocols the handshake lists, when something provides it.
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
 }
 
-/// [`serve`], over a connection set up with [`builder`].
-///
-/// The observer goes when the connection ends: lend it, with
-/// `.observer(&mut observer)`, to read it afterwards.
-pub fn serve_on<T: Transport, O: Observer, Chat: ProvideConformanceChat, Admin: ProvideConformanceAdminAdmin>(builder: ConnectionBuilder<T, O>, services: Services<Chat, Admin>) -> Result<(), RuntimeError> {
-    accept_on(builder, services)?.serve()
+impl ProvideConformanceChat for Absent {
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
+    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        Ok(())
+    }
 }
 
-/// Dial over `transport`: run the handshake, then provide every protocol in
-/// `services`, which the server calls. Call the server's protocols through
-/// their senders.
-pub fn connect<T: Transport, Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts>(transport: T, services: ClientServices<Events, Alerts>) -> Result<Connection<T>, RuntimeError> {
-    connect_on(builder(transport), services)
+impl<P: crate::conformance::Chat + 'static> ProvideConformanceChat for P {
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_CHAT);
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_CHAT.number)) {
+            return Ok(());
+        }
+        crate::conformance::ChatDispatcher(self).provide_on(conn)
+    }
 }
 
-/// [`connect`], over a connection set up with [`builder`].
-pub fn connect_on<T: Transport, O: Observer, Events: ProvideConformanceEvents, Alerts: ProvideConformanceAdminAlerts>(builder: ConnectionBuilder<T, O>, services: ClientServices<Events, Alerts>) -> Result<Connection<T, O>, RuntimeError> {
-    let mut handshake = handshake(&services.entries(), &[P_CONFORMANCE_CHAT, P_CONFORMANCE_ADMIN_ADMIN])?;
-    let mut conn = builder.connect(&mut handshake, CONNECTION_IR_HASH)?;
-    Peer::extensions(&mut conn).insert(Negotiation { negotiated: comline_runtime::handshake::Handshake::agreed(&handshake).cloned().unwrap_or_else(|| unreachable!("a handshake that succeeded agreed something")) });
-    services.provide_on(&mut conn)?;
-    Ok(conn)
+/// What provides `conformance::admin::Admin` in [`Services`]: its trait's implementor, or [`Absent`].
+#[doc(hidden)]
+pub trait ProvideConformanceAdminAdmin {
+    /// Its entry in the protocols the handshake lists, when something provides it.
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
+}
+
+impl ProvideConformanceAdminAdmin for Absent {
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
+    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+}
+
+impl<P: crate::conformance::admin::Admin + 'static> ProvideConformanceAdminAdmin for P {
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_ADMIN_ADMIN);
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_ADMIN_ADMIN.number)) {
+            return Ok(());
+        }
+        crate::conformance::admin::AdminDispatcher(self).provide_on(conn)
+    }
+}
+
+/// What provides `conformance::Events` in [`ClientServices`]: its trait's implementor, or [`Absent`].
+#[doc(hidden)]
+pub trait ProvideConformanceEvents {
+    /// Its entry in the protocols the handshake lists, when something provides it.
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
+}
+
+impl ProvideConformanceEvents for Absent {
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
+    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+}
+
+impl<P: crate::conformance::Events + 'static> ProvideConformanceEvents for P {
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_EVENTS);
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_EVENTS.number)) {
+            return Ok(());
+        }
+        crate::conformance::EventsDispatcher(self).provide_on(conn)
+    }
+}
+
+/// What provides `conformance::admin::Alerts` in [`ClientServices`]: its trait's implementor, or [`Absent`].
+#[doc(hidden)]
+pub trait ProvideConformanceAdminAlerts {
+    /// Its entry in the protocols the handshake lists, when something provides it.
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>>;
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError>;
+}
+
+impl ProvideConformanceAdminAlerts for Absent {
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = None;
+    fn provide<T: Transport, O: Observer>(self, _conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        Ok(())
+    }
+}
+
+impl<P: crate::conformance::admin::Alerts + 'static> ProvideConformanceAdminAlerts for P {
+    const ENTRY: Option<per_protocol::ProtocolEntry<'static>> = Some(P_CONFORMANCE_ADMIN_ALERTS);
+    fn provide<T: Transport, O: Observer>(self, conn: &mut Connection<T, O>) -> Result<(), RuntimeError> {
+        if negotiated(&mut *conn).is_some_and(|n| !n.accepts(P_CONFORMANCE_ADMIN_ALERTS.number)) {
+            return Ok(());
+        }
+        crate::conformance::admin::AlertsDispatcher(self).provide_on(conn)
+    }
+}
+
+/// The `comline.handshake@2` handshake, listing the protocols `provided` and `called` and no others:
+/// the peer refuses a listed protocol it doesn't have, and a protocol left out is
+/// neither provided nor called on the connection.
+#[doc(hidden)]
+pub fn handshake(provided: &[per_protocol::ProtocolEntry<'_>], called: &[per_protocol::ProtocolEntry<'_>]) -> Result<Handshake, RuntimeError> {
+    <Handshake as per_protocol::PerProtocolHandshake>::for_protocols(HANDSHAKE_PARAMS, &PACKAGE, provided, called)
+}
+
+/// What this end tells the peer about the package, whichever protocols it lists: version 0.1.0
+/// of package `0123456789abcdef0123456789abcdef`, as its build history records it, and the connection's wire entries.
+/// [`handshake`] adds the protocols this end provides and calls, one `P_` entry each.
+#[doc(hidden)]
+pub const PACKAGE: per_protocol::PackageFacts<'static> = per_protocol::PackageFacts {
+    package_id: per_protocol::Hash128([0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef]),
+    version: per_protocol::Release::new(0, 1, 0),
+    pre: "",
+    wire: &[
+        per_protocol::WireEntry { kind: per_protocol::WireKind::Format, param_hash: per_protocol::Hash128([0x52, 0x18, 0x5f, 0xd6, 0x09, 0x92, 0xad, 0x43, 0x02, 0x9c, 0xc2, 0x99, 0x62, 0xb3, 0xaf, 0xb4]) },
+        per_protocol::WireEntry { kind: per_protocol::WireKind::Envelope, param_hash: per_protocol::Hash128([0x4e, 0x6e, 0xde, 0x7c, 0xc8, 0xf5, 0xaa, 0x52, 0xce, 0x16, 0x9f, 0x9e, 0x65, 0x67, 0x40, 0xe2]) },
+        per_protocol::WireEntry { kind: per_protocol::WireKind::Handshake, param_hash: per_protocol::Hash128([0x58, 0x80, 0x9a, 0xaf, 0x4b, 0x47, 0xd5, 0x6c, 0x69, 0xb2, 0xc1, 0xfc, 0x9d, 0x43, 0x30, 0xc1]) },
+    ],
+};
+
+/// `conformance::Chat`, line 0.1.0, wire number 0: `send` 1, `leave` 0
+#[doc(hidden)]
+pub const P_CONFORMANCE_CHAT: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
+    number: 0,
+    line: per_protocol::Release::new(0, 1, 0),
+    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
+    functions: &[0, 1],
+};
+
+/// `conformance::Events`, line 0.1.0, wire number 1: `shown` 0
+#[doc(hidden)]
+pub const P_CONFORMANCE_EVENTS: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
+    number: 1,
+    line: per_protocol::Release::new(0, 1, 0),
+    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
+    functions: &[0],
+};
+
+/// `conformance::admin::Admin`, line 0.1.0, wire number 2: `kick` 1, `ban` 0
+#[doc(hidden)]
+pub const P_CONFORMANCE_ADMIN_ADMIN: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
+    number: 2,
+    line: per_protocol::Release::new(0, 1, 0),
+    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
+    functions: &[0, 1],
+};
+
+/// `conformance::admin::Alerts`, line 0.1.0, wire number 3: `raised` 0
+#[doc(hidden)]
+pub const P_CONFORMANCE_ADMIN_ALERTS: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
+    number: 3,
+    line: per_protocol::Release::new(0, 1, 0),
+    shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
+    functions: &[0],
+};
+
+/// The `comline.handshake@2` handshake's parameters, as the package writes them.
+const HANDSHAKE_PARAMS: &[(&str, &str)] = &[];
+
+/// The package's protocols on the connection, by wire number.
+const PROTOCOLS: &[(u16, &str)] = &[(0, "conformance::Chat"), (1, "conformance::Events"), (2, "conformance::admin::Admin"), (3, "conformance::admin::Alerts")];
+
+fn protocol_path(number: u16) -> &'static str {
+    PROTOCOLS.iter().find(|(n, _)| *n == number).map_or("?", |(_, path)| path)
+}
+
+/// Whether `function` of `protocol` may be called: what each sender runs
+/// before it writes a request. A connection opened some other way than
+/// `accept` / `connect` has nothing to check against, and every call goes.
+#[doc(hidden)]
+pub fn check_call<P: Peer>(peer: &mut P, protocol: u16, function: u16) -> Result<(), RuntimeError> {
+    let extensions = peer.extensions();
+    let Some(n) = extensions.get::<Negotiation>() else {
+        return Ok(());
+    };
+    n.negotiated.check_call(protocol, function)
 }
