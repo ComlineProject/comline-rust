@@ -2,7 +2,7 @@
   "benches": {
     "generate/corpus/bounds": {
       "instructions": {
-        "value": 849081
+        "value": 849091
       }
     },
     "generate/corpus/chars": {
@@ -12,27 +12,27 @@
     },
     "generate/corpus/connections": {
       "instructions": {
-        "value": 2318225
+        "value": 2318538
       }
     },
     "generate/corpus/connections_async": {
       "instructions": {
-        "value": 2355466
+        "value": 2356047
       }
     },
     "generate/corpus/connections_default": {
       "instructions": {
-        "value": 3211553
+        "value": 3211785
       }
     },
     "generate/corpus/connections_jsonrpc": {
       "instructions": {
-        "value": 2374784
+        "value": 2375172
       }
     },
     "generate/corpus/connections_subset": {
       "instructions": {
-        "value": 5088667
+        "value": 5089169
       }
     },
     "generate/corpus/constant": {
@@ -47,17 +47,17 @@
     },
     "generate/corpus/dependency_and_own_protocols": {
       "instructions": {
-        "value": 2740647
+        "value": 2741761
       }
     },
     "generate/corpus/dependency_imports": {
       "instructions": {
-        "value": 578790
+        "value": 578753
       }
     },
     "generate/corpus/dependency_protocol": {
       "instructions": {
-        "value": 972132
+        "value": 972060
       }
     },
     "generate/corpus/enum_basic": {
@@ -67,17 +67,17 @@
     },
     "generate/corpus/envelope_call3": {
       "instructions": {
-        "value": 1445775
+        "value": 1445603
       }
     },
     "generate/corpus/envelope_jsonrpc": {
       "instructions": {
-        "value": 806389
+        "value": 806444
       }
     },
     "generate/corpus/error_shapes": {
       "instructions": {
-        "value": 2420341
+        "value": 2420935
       }
     },
     "generate/corpus/external_std": {
@@ -87,22 +87,22 @@
     },
     "generate/corpus/format_json": {
       "instructions": {
-        "value": 1915705
+        "value": 1915918
       }
     },
     "generate/corpus/format_msgpack": {
       "instructions": {
-        "value": 1920921
+        "value": 1920560
       }
     },
     "generate/corpus/handshake_2": {
       "instructions": {
-        "value": 2047650
+        "value": 2047442
       }
     },
     "generate/corpus/handshake_none": {
       "instructions": {
-        "value": 1302865
+        "value": 1302944
       }
     },
     "generate/corpus/import_alias": {
@@ -112,27 +112,27 @@
     },
     "generate/corpus/import_glob": {
       "instructions": {
-        "value": 246074
+        "value": 246066
       }
     },
     "generate/corpus/linked_dependency": {
       "instructions": {
-        "value": 1161019
+        "value": 1160906
       }
     },
     "generate/corpus/lockstep": {
       "instructions": {
-        "value": 1276974
+        "value": 1276997
       }
     },
     "generate/corpus/nested_namespace": {
       "instructions": {
-        "value": 478905
+        "value": 478957
       }
     },
     "generate/corpus/nested_protocol": {
       "instructions": {
-        "value": 1984830
+        "value": 1985000
       }
     },
     "generate/corpus/optional_and_arrays": {
@@ -147,7 +147,7 @@
     },
     "generate/corpus/protocol": {
       "instructions": {
-        "value": 1953311
+        "value": 1952444
       }
     },
     "generate/corpus/shapes": {
@@ -162,17 +162,17 @@
     },
     "generate/corpus/validators": {
       "instructions": {
-        "value": 2552957
+        "value": 2552718
       }
     },
     "generate/corpus/validators_on_decode": {
       "instructions": {
-        "value": 2673098
+        "value": 2673089
       }
     }
   },
-  "commit": "c7ed9e7506f0269f410739a17789c88f92483e8d",
+  "commit": "60d70ade9585e283e83f8174a116450098e5ddae",
   "format": 2,
-  "run": "https://github.com/ComlineProject/comline-rust/actions/runs/52192694938",
+  "run": "https://github.com/ComlineProject/comline-rust/actions/runs/52195500863",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
