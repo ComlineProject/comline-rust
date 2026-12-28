@@ -11,34 +11,44 @@
 //! that schema files can avoid them. [`render`] then writes it:
 //!
 //! - the docs at the top, telling a user what to implement, serve, dial and
-//!   call;
-//! - the types the connection runs on: the package's `Format`, its
-//!   `Envelope`, its `Handshake` when it negotiates each protocol separately,
-//!   the `Connection` itself and its `ConnectionBuilder`, and
-//!   `CONNECTION_IR_HASH`;
-//! - `Services` and `ClientServices` ([`services`]);
-//! - `accept`, `serve` and `connect`, and their `_on` forms ([`connect`]);
-//! - when the handshake negotiates each protocol separately, what that needs
-//!   ([`negotiation`]).
+//!   call ([`docs`]);
+//! - `CONNECTION_IR_HASH`, and the types the connection runs on: the
+//!   package's `Format`, its `Envelope`, its `Handshake` when it negotiates
+//!   each protocol separately, the `Connection` itself and its
+//!   `ConnectionBuilder`;
+//! - `builder`, `accept`, `serve` and `connect`, and their `_on` forms
+//!   ([`connect`]);
+//! - `Services`, `ClientServices` and `Absent` ([`services`]);
+//! - when the handshake negotiates each protocol separately, what it agreed
+//!   ([`negotiation`]);
+//! - last, what only generated code uses: the slot traits ([`services`]) and
+//!   what builds and checks that handshake ([`negotiation`]).
+//!
+//! [`Shape`] is what all of these ask about the connection: whether it's
+//! async, and which envelope and handshake it runs.
 
 //
 mod connect;
+mod docs;
 mod negotiation;
 mod services;
+mod shape;
+
+//
+pub use docs::render_no_connection_docs;
+use shape::Shape;
 
 //
 use std::collections::HashSet;
 
 //
-use crate::genco::{context::Context, encodings::{self, Encoding}, imports, schema, Needs};
+use crate::genco::{context::Context, imports, schema, Needs};
 use crate::ident::ident;
 
 //
 use comline_codegen::naming::{pascal, screaming_snake};
 use comline_codegen::{connections, facts, GenerateRequest};
-use comline_core::schema::idl::annotations::HANDSHAKE_NONE;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
-use comline_core::schema::ir::frozen::unit_items;
 
 //
 use eyre::Result;
@@ -63,6 +73,14 @@ pub struct Package {
 
     /// What the module declares or imports at its top level.
     pub reserved: Vec<String>,
+}
+
+
+/// The package module's text, and what it uses.
+pub struct RenderedPackage {
+    pub docs: rust::Tokens,
+    pub body: rust::Tokens,
+    pub needs: Needs,
 }
 
 
@@ -132,114 +150,30 @@ pub fn render(ctx: &Context, package: &Package) -> Result<RenderedPackage> {
         needs.encodings.insert(format.name.to_string());
     }
 
+    // What a user calls comes first; what's private or `#[doc(hidden)]` last.
     let mut body = rust::Tokens::new();
     body.append(render_connection_types(ctx, &shape));
-    if shape.negotiates {
-        body.line();
-        body.append(negotiation::render_items(req, package, &shape)?);
-    }
     body.line();
-    body.append(services::render_absent(package, &shape));
-    body.line();
-    body.append(services::render_slots(package, &shape));
+    body.append(connect::render(package, &shape));
     for side in services::Side::all(package, &shape) {
         body.line();
         body.append(side.render(package, &shape));
     }
     body.line();
-    body.append(connect::render(package, &shape));
-
-    Ok(RenderedPackage { docs: render_docs(ctx, package, &shape), body, needs })
-}
-
-
-/// How the package's connection runs, as the module's text needs it.
-struct Shape<'r> {
-    asynchronous: bool,
-
-    /// The handshake compares schemas per protocol (`comline.handshake@2`): each end
-    /// lists the protocols it provides and calls, and the module builds the
-    /// handshake from them and checks calls against what it agreed
-    /// ([`negotiation`]).
-    negotiates: bool,
-
-    envelope: Encoding<'r>,
-    
-    /// `None` for `none`.
-    handshake: Option<Encoding<'r>>,
-    
-    /// The format the connection encodes with when its envelope writes a
-    /// grammar of its own; `None` for the package's `Format`.
-    format: Option<Encoding<'r>>,
-}
-
-impl<'r> Shape<'r> {
-    fn of(req: &'r GenerateRequest, connection: &connections::PackageConnection) -> Self {
-        let envelope = Encoding::of(&req.wire, &connection.envelope);
-        let unverified = connection.handshake == HANDSHAKE_NONE;
-        let wire = Encoding::of(&req.wire, &req.wire_format);
-        // An envelope that writes a grammar carries it whatever the package's
-        // format is: `checks` has made sure a format writes it.
-        let format = envelope
-            .grammar()
-            .and_then(|_| encodings::format_for(&req.wire, wire, envelope).ok());
-
-        Self {
-            asynchronous: req.async_api,
-            negotiates: !unverified && Encoding::of(&req.wire, &connection.handshake).compares_per_protocol(),
-            envelope,
-            handshake: (!unverified).then(|| Encoding::of(&req.wire, &connection.handshake)),
-            format,
-        }
+    body.append(services::render_absent(package, &shape));
+    if shape.negotiates {
+        body.line();
+        body.append(negotiation::render_outcome(package, &shape));
     }
 
-    /// What the connection encodes with: the package's `Format`, or the
-    /// format its envelope's grammar takes, by path.
-    fn format_path(&self) -> &'r str {
-        self.format.as_ref().map_or("Format", |f| f.path())
+    body.line();
+    body.append(services::render_slots(package, &shape));
+    if shape.negotiates {
+        body.line();
+        body.append(negotiation::render_internals(req, package, &shape)?);
     }
 
-    /// The runtime's connection type, reached by its path: the module's own
-    /// `Connection` is the package's.
-    fn conn(&self) -> &'static str {
-        match self.asynchronous {
-            true => "comline_runtime::connection::AsyncConnection",
-            false => "comline_runtime::connection::Connection",
-        }
-    }
-
-    /// What a function on any connection of the package's is generic over,
-    /// and that connection's type. It may have any observer, which an async
-    /// one takes to whichever thread runs it.
-    fn any_connection(&self) -> (rust::Tokens, &'static str) {
-        let observer = rust::import("comline_runtime::observe", "Observer");
-        let bound = if self.asynchronous { " + Send + 'static" } else { "" };
-        (quote!(T: $(self.transport()), O: $observer$bound), "Connection<T, O>")
-    }
-
-    fn transport_name(&self) -> &'static str {
-        if self.asynchronous { "AsyncTransport" } else { "Transport" }
-    }
-
-    fn transport(&self) -> rust::Import {
-        rust::import("comline_runtime::transport", self.transport_name())
-    }
-
-    fn peer_name(&self) -> &'static str {
-        if self.asynchronous { "AsyncPeer" } else { "Peer" }
-    }
-
-    fn peer(&self) -> rust::Import {
-        match self.asynchronous {
-            true => rust::import("comline_runtime::connection", "AsyncPeer"),
-            false => rust::import("comline_runtime::contract", "Peer"),
-        }
-    }
-
-    /// The bound a provider takes: a blocking connection keeps it.
-    fn bound(&self) -> &'static str {
-        if self.asynchronous { "" } else { " + 'static" }
-    }
+    Ok(RenderedPackage { docs: docs::render(ctx, package, &shape), body, needs })
 }
 
 
@@ -261,7 +195,7 @@ fn per_protocol(name: &str) -> rust::Import {
 const DEFAULT_OBSERVER: &str = "comline_runtime::observe::DefaultObserver";
 
 
-/// `Format`, `CONNECTION_IR_HASH`, and the `Connection<T>` every signature
+/// `CONNECTION_IR_HASH`, `Format`, and the `Connection<T>` every signature
 /// below names, with its `Envelope`, which the observer's type comes after,
 /// and the `ConnectionBuilder` it's opened with.
 fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
@@ -281,14 +215,14 @@ fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
     );
 
     quote! {
-        $(schema::render_docs(Some("The package's wire format (`wire.format`).")))
-        pub type Format = $(ctx.wire_format().path());
-
         $(schema::render_docs(Some(
             "Digest of every schema in the package — what a connection's handshake\n\
              checks, so both ends agree on each protocol's number."
         )))
         pub const CONNECTION_IR_HASH: u64 = $(format!("{:#018x}", connections::connection_ir_hash(&req.schemas)));
+
+        $(schema::render_docs(Some("The package's wire format (`wire.format`).")))
+        pub type Format = $(ctx.wire_format().path());
 
         $(schema::render_docs(Some(&format!(
             "The envelope the package's connection runs on (`{}`).", shape.envelope.name
@@ -311,160 +245,6 @@ fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
         )))
         pub type ConnectionBuilder<T, O = $DEFAULT_OBSERVER> = $(shape.conn())Builder<T, $format, Envelope, O>;
     }
-}
-
-
-/// What the package's user is pointed at, first: how to serve, dial and
-/// call on its connection, and its lockstep protocols.
-fn render_docs(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens {
-    let connection = &package.connection;
-    let (server, client) = (&package.server, &package.client);
-
-    let mut docs: Vec<String> = vec![
-        format!(
-            "The package's protocols share one connection: `{}` envelope, the `{}` handshake. To use it:",
-            connection.envelope, connection.handshake
-        ),
-        String::new(),
-    ];
-    let traits = |provided: &[connections::Provided]| -> String {
-        provided.iter().map(|p| format!("`{}`", display_path(&p.namespace, &p.name))).collect::<Vec<_>>().join(", ")
-    };
-    let fields = |provided: &[connections::Provided]| -> String {
-        provided.iter().map(|p| format!("{}: ..", ident(&p.field))).collect::<Vec<_>>().join(", ")
-    };
-    if !server.is_empty() {
-        docs.push(format!("- Implement the trait of each protocol the server provides: {}.", traits(server)));
-    }
-    if !client.is_empty() {
-        docs.push(format!("- Implement the trait of each protocol the client provides: {}.", traits(client)));
-    }
-
-    // An async package's functions take the connection's options last.
-    let options = if shape.asynchronous { ", options" } else { "" };
-    let serve_args = match server.is_empty() {
-        true => format!("transport{options}"),
-        false => format!("transport, Services {{ {} }}{options}", fields(server)),
-    };
-    let connect_args = match client.is_empty() {
-        true => format!("transport{options}"),
-        false => format!("transport, ClientServices {{ {} }}{options}", fields(client)),
-    };
-    if shape.asynchronous {
-        docs.push(format!(
-            "- Serve with [`serve`]`({serve_args}).await`, which runs until the peer leaves. [`accept`] hands the \
-             connection back first, not yet running: take its `weak_handle()` to call the client, then `run().await` it."
-        ));
-        docs.push(format!("- Dial with [`connect`]`({connect_args}).await`, then `run().await` the connection it returns."));
-        docs.push(
-            "- `options` sets the connection up before its handshake: `ConnectionOptions::new().timer(..)` gives the \
-             handshake a deadline, `Default::default()` waits as long as the peer takes."
-                .to_string(),
-        );
-    } else {
-        docs.push(format!(
-            "- Serve with [`serve`]`({serve_args})`, which serves every call until the peer leaves. [`accept`] hands \
-             the connection back first, for a server that calls the client or serves one call at a time."
-        ));
-        docs.push(format!("- Dial with [`connect`]`({connect_args})`."));
-    }
-
-    // The builder takes what `options` sets, so the `_on` forms don't.
-    let (options, wait) = match shape.asynchronous {
-        true => (" The builder has a method for each of the `options` too.", ".await"),
-        false => ("", ""),
-    };
-    let services = match client.is_empty() {
-        true => String::new(),
-        false => format!(", ClientServices {{ {} }}", fields(client)),
-    };
-    docs.push(format!(
-        "- Watch a connection, for logs or metrics, with an observer set before its handshake: \
-         [`connect_on`]`(builder(transport).observer(..){services}){wait}`, and [`serve_on`] and [`accept_on`] the \
-         same way.{options}"
-    ));
-
-    // A side provides a subset of its protocols as well as all of them.
-    let subset_of = |ty: &str, provided: &[connections::Provided]| {
-        provided.first().map(|p| format!("`{ty}::new().with_{}(..)`", p.field))
-    };
-    let subset: Vec<String> = [subset_of("Services", server), subset_of("ClientServices", client)]
-        .into_iter()
-        .flatten()
-        .collect();
-    docs.push(format!(
-        "- To provide only some of a side's protocols, start from {} and add each with its `with_` method, or write \
-         [`Absent`] in the fields left out. {}",
-        subset.join(" or "),
-        match shape.negotiates {
-            true => format!(
-                "The `{}` handshake then lists what is provided and every protocol of the other side this end \
-                 calls, and a protocol it doesn't list isn't on the connection.",
-                connection.handshake
-            ),
-            false => "The connection then has a dispatcher for those only.".to_string(),
-        }
-    ));
-
-    // Async, the dialling side calls through a handle it keeps, which owns the
-    // connection: dropping the last one ends it. The accepting side calls
-    // through a weak handle, so calling the client doesn't keep it up.
-    let call = |p: &connections::Provided, handle: &str| -> Option<String> {
-        let function = first_function(&ctx.req.schemas, &p.namespace, &p.name)?;
-        Some(match shape.asynchronous {
-            true => format!("`{}AsyncSender::new(&{handle}).{function}(..).await`", p.name),
-            false => format!("`{}Sender::new(&mut conn).{function}(..)`", p.name),
-        })
-    };
-    if let Some(example) = server.first().and_then(|p| call(p, "handle")) {
-        docs.push(match shape.asynchronous {
-            true => format!(
-                "- Call the server from the dialling side through a handle kept for as long as the connection \
-                 should stay up, `let handle = conn.handle();`: {example}. Dropping the last handle ends the \
-                 connection."
-            ),
-            false => format!("- Call the server from the dialling side: {example}."),
-        });
-    }
-    if let Some(example) = client.first().and_then(|p| call(p, "conn.weak_handle()")) {
-        docs.push(format!(
-            "- Call the client from the accepting side, on the connection [`accept`] returns or the peer a handler \
-             is given: {example}."
-        ));
-    }
-
-    let lockstep = lockstep_lines(ctx);
-    if !lockstep.is_empty() {
-        docs.push(String::new());
-        docs.extend(lockstep);
-    }
-    docs.push(String::new());
-    docs.push(
-        "[`Connection<T>`](Connection) names the connection over a transport `T`, written `Connection<Tcp>`; \
-         [`Format`] is the package's wire format."
-            .into(),
-    );
-
-    render_inner_docs(&docs)
-}
-
-
-/// The first function of the protocol `name` in the schema `namespace`, as
-/// an identifier: what a doc's example calls.
-fn first_function(schemas: &[(String, Vec<FrozenUnit>)], namespace: &str, name: &str) -> Option<String> {
-    schemas
-        .iter()
-        .filter(|(ns, _)| ns == namespace)
-        .flat_map(|(_, units)| units)
-        .find_map(|unit| match unit {
-            FrozenUnit::Protocol(unit_items::Protocol { name: protocol, functions, .. }) if protocol == name => {
-                functions.iter().find_map(|f| match f {
-                    FrozenUnit::Function(unit_items::Function { name, .. }) => Some(ident(name)),
-                    _ => None,
-                })
-            },
-            _ => None,
-        })
 }
 
 
@@ -495,90 +275,6 @@ fn protocol_path(p: &connections::Provided) -> String {
 }
 
 
-/// What the crate root says to use when the package has no connection of
-/// its own: the lockstep protocols it does have, why its protocols don't
-/// share a connection, or that it declares none.
-pub fn render_no_connection_docs(ctx: &Context) -> rust::Tokens {
-    let req = ctx.req;
-    let mut docs: Vec<String> = Vec::new();
-
-    if let Err(disagreement) = connections::package_connection_among(&req.schemas, req.packages(), &req.wire) {
-        docs.push(format!(
-            "The package's protocols don't share one connection, so it has no `serve` or `connect` of its own: {}.",
-            disagreement.reason
-        ));
-        docs.push(String::new());
-        docs.push(
-            "Provide each protocol on a connection of your own with its dispatcher's `provide_on`, and call it through its sender."
-                .into(),
-        );
-    }
-
-    let lockstep = lockstep_lines(ctx);
-    let any_protocol = ctx.emitted
-        .iter()
-        .any(|(_, units)| units.iter().any(|u| matches!(u, FrozenUnit::Protocol(_))));
-
-    if !lockstep.is_empty() {
-        if !docs.is_empty() {
-            docs.push(String::new());
-        }
-        docs.extend(lockstep);
-    } else if docs.is_empty() && any_protocol {
-        docs.push(
-            "The protocols here are a dependency's: they're generated as types, and this package neither serves nor dials them."
-                .into(),
-        );
-    } else if docs.is_empty() {
-        docs.push("This package declares no protocols: it holds types, so there is nothing to serve or dial.".into());
-    }
-
-    render_inner_docs(&docs)
-}
-
-
-/// What the docs say of the protocols of the package's own that aren't on a
-/// connection (the lockstep `Client` / `Server`): an introduction and a line
-/// per protocol. Empty when there are none.
-fn lockstep_lines(ctx: &Context) -> Vec<String> {
-    let req = ctx.req;
-    let mut lines = Vec::new();
-
-    for (namespace, units) in ctx.emitted.iter() {
-        if connections::is_dependency(req.packages(), namespace) {
-            continue;
-        }
-        for unit in units {
-            let FrozenUnit::Protocol(unit_items::Protocol { name, parameters, functions, .. }) = unit else { continue };
-            if connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters) {
-                continue;
-            }
-
-            let path = display_path(namespace, name);
-            let module = path.strip_suffix(name.as_str()).unwrap_or_default();
-            let call = functions
-                .iter()
-                .find_map(|f| match f {
-                    FrozenUnit::Function(unit_items::Function { name, .. }) => Some(format!(".{}(..)", ident(name))),
-                    _ => None,
-                })
-                .unwrap_or_default();
-            lines.push(format!(
-                "- `{path}`: implement the trait, serve it with `{module}{name}Dispatcher(provider).serve(&mut transport)`, \
-                 and call it through `{module}{name}Client::connect(transport)?{call}`."
-            ));
-        }
-    }
-
-    if !lines.is_empty() {
-        lines.insert(0, "These protocols are served and called one request at a time, with no connection:".into());
-        lines.insert(1, String::new());
-    }
-
-    lines
-}
-
-
 /// A protocol's path as the generated code shows it, in Rust's own spelling:
 /// `chat::admin::Admin`. A request's namespaces are `/`-joined (`chat/admin`),
 /// which in front of `::` would mix the two. Text only: nothing numbered or
@@ -587,25 +283,4 @@ pub fn display_path(namespace: &str, name: &str) -> String {
     let mut segments: Vec<&str> = facts::namespace_segments(namespace).collect();
     segments.push(name);
     segments.join("::")
-}
-
-
-/// `lines` as inner doc comments (`//!`), for the top of the crate or file.
-fn render_inner_docs(lines: &[String]) -> rust::Tokens {
-    let mut tokens = rust::Tokens::new();
-    for line in lines {
-        match line.is_empty() {
-            true => tokens.append("//!"),
-            false => tokens.append(format!("//! {line}")),
-        }
-        tokens.push();
-    }
-    tokens
-}
-
-
-pub struct RenderedPackage {
-    pub docs: rust::Tokens,
-    pub body: rust::Tokens,
-    pub needs: Needs,
 }

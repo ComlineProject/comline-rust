@@ -74,6 +74,9 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
         if written.contains(&slot) {
             continue;
         }
+        if !written.is_empty() {
+            tokens.line();
+        }
         written.push(slot.clone());
 
         let path = protocol_path(p);
@@ -128,7 +131,6 @@ pub fn render_slots(package: &Package, shape: &Shape) -> rust::Tokens {
                 }
             }
         }
-        tokens.line();
     }
 
     tokens
