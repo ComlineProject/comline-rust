@@ -5,14 +5,13 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 //
 use crate::genco::{
-    bounds::Helpers, derived::derived_names, encodings::{self, Encoding}, imports, package::{self, Package}, Needs, PACKAGE_MODULE
+    bounds::Helpers, derived::derived_names, encodings::Encoding, imports, package::{self, Package}, Needs, PACKAGE_MODULE
 };
 use crate::ident::ident;
 
 //
-use comline_codegen::{connections, GenerateRequest, Mode, facts, linking, validation::Validation};
+use comline_codegen::{GenerateRequest, Mode, facts, linking, opening::Opening, validation::Validation};
 use comline_codegen::symbols::error_names;
-use comline_core::schema::idl::annotations::HANDSHAKE_NONE;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
 use comline_core::schema::ir::frozen::unit_items;
 
@@ -66,7 +65,7 @@ impl<'r> Context<'r> {
 
         // The package's `Services`, `serve` and the rest, which each
         // protocol's file refers to rather than repeating.
-        let package = package::plan(req, &split.emitted);
+        let package = package::plan(req, &split.emitted)?;
 
         let ctx = Self {
             req,
@@ -82,32 +81,15 @@ impl<'r> Context<'r> {
         Ok(ctx)
     }
 
-    /// The encoding `name`, as its mapping and profile say ([`encodings`]).
-    pub fn encoding(&self, name: &str) -> Encoding<'r> {
-        Encoding::of(&self.req.wire, name)
-    }
-
     /// The package's wire format (`wire.format`).
     pub fn wire_format(&self) -> Encoding<'r> {
-        self.encoding(&self.req.wire_format)
+        Encoding::of(&self.req.wire, &self.req.wire_format)
     }
 
-    /// The envelope of a protocol with these `parameters`: its own, or the
-    /// package's, which core has written into them.
-    pub fn envelope_of(&self, parameters: &[FrozenUnit]) -> Encoding<'r> {
-        self.encoding(&connections::envelope_name(parameters))
-    }
-
-    /// The handshake of a protocol with these `parameters`; `None` for
-    /// `none`, which is no handshake and so maps to nothing.
-    pub fn handshake_of(&self, parameters: &[FrozenUnit]) -> Option<Encoding<'r>> {
-        let name = connections::handshake_name(parameters);
-        (name != HANDSHAKE_NONE).then(|| self.encoding(&name))
-    }
-
-    /// The format a protocol on `envelope` encodes with ([`encodings::format_for`]).
-    pub fn format_for(&self, envelope: Encoding<'r>) -> Result<Encoding<'r>> {
-        encodings::format_for(&self.req.wire, self.wire_format(), envelope)
+    /// What a protocol with these `parameters` opens with: its envelope, the
+    /// format that carries, and its handshake. The kernel's choice.
+    pub fn opening(&self, parameters: &[FrozenUnit]) -> Result<Opening<'r>> {
+        Opening::of_protocol(self.req, parameters)
     }
 
     /// A schema at the crate root can't share a name with what the package

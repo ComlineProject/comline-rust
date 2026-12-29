@@ -35,7 +35,7 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
 
     let arms = render_dispatch_arms(fcx, &protocol.functions, &calls, "fmt", "", false, false);
 
-    let (format, format_name) = protocol.format(fcx)?;
+    let (format, format_name) = protocol.format(fcx);
     let serve_docs = match (protocol.no_handshake, &protocol.custom_handshake) {
         (true, _) => vec![
             "Serve this protocol over `transport`. No handshake runs".to_string(),

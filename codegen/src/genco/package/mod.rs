@@ -86,8 +86,10 @@ pub struct RenderedPackage {
 
 /// `None` when nothing this crate emits is on a connection, or when its
 /// protocols don't share one (`comline generation` says why).
-pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Option<Package> {
-    let connection = connections::package_connection_among(&req.schemas, req.packages(), &req.wire).ok()??;
+pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Result<Option<Package>> {
+    let Ok(Some(connection)) = connections::package_connection_among(&req.schemas, req.packages(), &req.wire) else {
+        return Ok(None);
+    };
 
     // Only what this crate emits: an external `std` provides nothing here.
     let emitted_of = |side: &[connections::Provided]| -> Vec<connections::Provided> {
@@ -95,7 +97,7 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
     };
     let (server, client) = (emitted_of(&connection.server), emitted_of(&connection.client));
     if server.is_empty() && client.is_empty() {
-        return None;
+        return Ok(None);
     }
 
     let mut slots: Vec<String> = Vec::new();
@@ -106,7 +108,7 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
         }
     }
 
-    let shape = Shape::of(req, &connection);
+    let shape = Shape::of(req, &connection)?;
     let mut reserved: Vec<String> =
         ["Format", "Envelope", "Connection", "ConnectionBuilder", "Observer", "RuntimeError", shape.transport_name()]
             .map(String::from)
@@ -130,7 +132,7 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
 
     let covered = server.iter().chain(&client).map(|p| (p.namespace.clone(), p.name.clone())).collect();
 
-    Some(Package { connection, server, client, covered, reserved })
+    Ok(Some(Package { connection, server, client, covered, reserved }))
 }
 
 
@@ -138,7 +140,7 @@ pub fn plan(req: &GenerateRequest, emitted: &[(String, Vec<FrozenUnit>)]) -> Opt
 /// puts the docs at the top of the crate (`lib`) or the file (`code`).
 pub fn render(ctx: &Context, package: &Package) -> Result<RenderedPackage> {
     let req = ctx.req;
-    let shape = Shape::of(req, &package.connection);
+    let shape = Shape::of(req, &package.connection)?;
 
     let mut needs = Needs { runtime: true, async_driver: shape.asynchronous, ..Needs::default() };
     needs.encodings.insert(req.wire_format.clone());
@@ -202,8 +204,8 @@ fn render_connection_types(ctx: &Context, shape: &Shape) -> rust::Tokens {
     let req = ctx.req;
     let format = shape.format_path();
 
-    let encodes = match &shape.format {
-        Some(f) => f.grammar().unwrap_or_default().to_uppercase(),
+    let encodes = match &shape.grammar {
+        Some(grammar) => grammar.to_uppercase(),
         None => "[`Format`]".into(),
     };
     let docs = format!(

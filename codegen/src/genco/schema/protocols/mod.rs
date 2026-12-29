@@ -47,6 +47,9 @@ pub struct Protocol<'c, 'r> {
     pub functions: Vec<Function<'c>>,
 
     pub envelope: Encoding<'r>,
+    /// The format it encodes with when its envelope writes a grammar of its
+    /// own (JSON for jsonrpc); `None` for the package's `Format`.
+    pub own_format: Option<Encoding<'r>>,
     /// Handlers take the peer, the dispatcher is provided on a
     /// `Connection`, and a sender calls through any `Peer`.
     pub connection: bool,
@@ -84,7 +87,8 @@ impl<'c, 'r> Protocol<'c, 'r> {
         let parameters = &item.parameters;
 
         let connection = connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters);
-        let handshake = ctx.handshake_of(parameters);
+        let opening = ctx.opening(parameters)?;
+        let handshake = opening.handshake.map(Encoding::from);
         let mut functions = Function::all_of(fcx, &item.name, parameters, &item.functions)?;
 
         // On a connection: the number its frames carry, and each call's.
@@ -109,7 +113,8 @@ impl<'c, 'r> Protocol<'c, 'r> {
             name: &item.name,
             ident: ident(&item.name),
             functions,
-            envelope: ctx.envelope_of(parameters),
+            envelope: opening.envelope.into(),
+            own_format: opening.grammar.as_ref().map(|_| opening.format.into()),
             connection,
             asynchronous: connection && req.async_api,
             no_handshake: handshake.is_none(),
@@ -121,7 +126,15 @@ impl<'c, 'r> Protocol<'c, 'r> {
             covered,
             open: String::new(),
         };
-        protocol.open = protocol.open_docs(fcx, parameters);
+        // A handshake that compares schemas per protocol is built from the
+        // package's facts, which only the package's module has.
+        protocol.open = match handshake.filter(|_| opening.per_protocol) {
+            Some(handshake) => format!(
+                "the package's `accept` / `serve` / `connect`, which run `{}` with this package's facts",
+                handshake.name
+            ),
+            None => protocol.open_docs(fcx, parameters),
+        };
 
         Ok(protocol)
     }
@@ -154,15 +167,7 @@ impl<'c, 'r> Protocol<'c, 'r> {
             _ => open,
         };
 
-        // A handshake that compares schemas per protocol is built from the
-        // package's facts, which only the package's module has.
-        match fcx.ctx.handshake_of(parameters).filter(|h| h.compares_per_protocol()) {
-            Some(handshake) => format!(
-                "the package's `accept` / `serve` / `connect`, which run `{}` with this package's facts",
-                handshake.name
-            ),
-            None => format!("{open}, or let the package's `serve` / `connect` do it"),
-        }
+        format!("{open}, or let the package's `serve` / `connect` do it")
     }
 
     /// When the handshake compares schemas per protocol: the check the
@@ -187,12 +192,11 @@ impl<'c, 'r> Protocol<'c, 'r> {
     /// What its helpers encode with: a format writing its envelope's grammar
     /// (JSON for jsonrpc), else the package's `Format`. With the name docs
     /// say it by.
-    pub fn format(&self, fcx: &FileContext<'_, 'r>) -> Result<(rust::Tokens, &'r str)> {
-        if self.envelope.grammar().is_none() {
-            return Ok((quote!(Format), "Format"));
+    pub fn format(&self, fcx: &FileContext<'_, 'r>) -> (rust::Tokens, &'r str) {
+        match &self.own_format {
+            Some(format) => (fcx.encoding_type(format), format.type_name()),
+            None => (quote!(Format), "Format"),
         }
-        let format = fcx.ctx.format_for(self.envelope)?;
-        Ok((fcx.encoding_type(&format), format.type_name()))
     }
 }
 

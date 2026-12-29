@@ -3,13 +3,13 @@
 //! and the runtime items that follow from those.
 
 //
-use crate::genco::encodings::{self, Encoding};
+use crate::genco::encodings::Encoding;
 
 //
-use comline_codegen::{connections, GenerateRequest};
-use comline_core::schema::idl::annotations::HANDSHAKE_NONE;
+use comline_codegen::{connections, opening::Opening, GenerateRequest};
 
 //
+use eyre::Result;
 use genco::prelude::*;
 
 
@@ -32,26 +32,23 @@ pub struct Shape<'r> {
     /// The format the connection encodes with when its envelope writes a
     /// grammar of its own; `None` for the package's `Format`.
     pub format: Option<Encoding<'r>>,
+
+    /// That grammar (`json`).
+    pub grammar: Option<String>,
 }
 
 impl<'r> Shape<'r> {
-    pub fn of(req: &'r GenerateRequest, connection: &connections::PackageConnection) -> Self {
-        let envelope = Encoding::of(&req.wire, &connection.envelope);
-        let unverified = connection.handshake == HANDSHAKE_NONE;
-        let wire = Encoding::of(&req.wire, &req.wire_format);
-        // An envelope that writes a grammar carries it whatever the package's
-        // format is: `checks` has made sure a format writes it.
-        let format = envelope
-            .grammar()
-            .and_then(|_| encodings::format_for(&req.wire, wire, envelope).ok());
+    pub fn of(req: &'r GenerateRequest, connection: &connections::PackageConnection) -> Result<Self> {
+        let opening = Opening::of_connection(req, connection)?;
 
-        Self {
+        Ok(Self {
             asynchronous: req.async_api,
-            negotiates: !unverified && Encoding::of(&req.wire, &connection.handshake).compares_per_protocol(),
-            envelope,
-            handshake: (!unverified).then(|| Encoding::of(&req.wire, &connection.handshake)),
-            format,
-        }
+            negotiates: opening.per_protocol,
+            envelope: opening.envelope.into(),
+            handshake: opening.handshake.map(Encoding::from),
+            format: opening.grammar.as_ref().map(|_| opening.format.into()),
+            grammar: opening.grammar,
+        })
     }
 
     /// What the connection encodes with: the package's `Format`, or the
