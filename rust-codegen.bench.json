@@ -2,177 +2,177 @@
   "benches": {
     "generate/corpus/bounds": {
       "instructions": {
-        "value": 849202
+        "value": 849957
       }
     },
     "generate/corpus/chars": {
       "instructions": {
-        "value": 125786
+        "value": 126969
       }
     },
     "generate/corpus/connections": {
       "instructions": {
-        "value": 2340579
+        "value": 2334428
       }
     },
     "generate/corpus/connections_async": {
       "instructions": {
-        "value": 2379652
+        "value": 2378146
       }
     },
     "generate/corpus/connections_default": {
       "instructions": {
-        "value": 3185120
+        "value": 3316753
       }
     },
     "generate/corpus/connections_jsonrpc": {
       "instructions": {
-        "value": 2391231
+        "value": 2392878
       }
     },
     "generate/corpus/connections_subset": {
       "instructions": {
-        "value": 5161801
+        "value": 5353758
       }
     },
     "generate/corpus/constant": {
       "instructions": {
-        "value": 97918
+        "value": 99391
       }
     },
     "generate/corpus/cross_schema": {
       "instructions": {
-        "value": 271331
+        "value": 272961
       }
     },
     "generate/corpus/dependency_and_own_protocols": {
       "instructions": {
-        "value": 2797148
+        "value": 2831119
       }
     },
     "generate/corpus/dependency_imports": {
       "instructions": {
-        "value": 578309
+        "value": 582873
       }
     },
     "generate/corpus/dependency_protocol": {
       "instructions": {
-        "value": 978746
+        "value": 977625
       }
     },
     "generate/corpus/enum_basic": {
       "instructions": {
-        "value": 126930
+        "value": 128660
       }
     },
     "generate/corpus/envelope_call3": {
       "instructions": {
-        "value": 1452946
+        "value": 1453462
       }
     },
     "generate/corpus/envelope_jsonrpc": {
       "instructions": {
-        "value": 806885
+        "value": 804748
       }
     },
     "generate/corpus/error_shapes": {
       "instructions": {
-        "value": 2438657
+        "value": 2440636
       }
     },
     "generate/corpus/external_std": {
       "instructions": {
-        "value": 307359
+        "value": 308447
       }
     },
     "generate/corpus/format_json": {
       "instructions": {
-        "value": 1925049
+        "value": 1929331
       }
     },
     "generate/corpus/format_msgpack": {
       "instructions": {
-        "value": 1925567
+        "value": 1927132
       }
     },
     "generate/corpus/handshake_2": {
       "instructions": {
-        "value": 2106526
+        "value": 2429876
       }
     },
     "generate/corpus/handshake_none": {
       "instructions": {
-        "value": 1315165
+        "value": 1320384
       }
     },
     "generate/corpus/import_alias": {
       "instructions": {
-        "value": 198556
+        "value": 200561
       }
     },
     "generate/corpus/import_glob": {
       "instructions": {
-        "value": 245776
+        "value": 247225
       }
     },
     "generate/corpus/linked_dependency": {
       "instructions": {
-        "value": 1160855
+        "value": 1163811
       }
     },
     "generate/corpus/lockstep": {
       "instructions": {
-        "value": 1279468
+        "value": 1284078
       }
     },
     "generate/corpus/nested_namespace": {
       "instructions": {
-        "value": 478649
+        "value": 478702
       }
     },
     "generate/corpus/nested_protocol": {
       "instructions": {
-        "value": 2009677
+        "value": 2047177
       }
     },
     "generate/corpus/optional_and_arrays": {
       "instructions": {
-        "value": 186335
+        "value": 187289
       }
     },
     "generate/corpus/primitives": {
       "instructions": {
-        "value": 202487
+        "value": 203668
       }
     },
     "generate/corpus/protocol": {
       "instructions": {
-        "value": 1961617
+        "value": 1961989
       }
     },
     "generate/corpus/shapes": {
       "instructions": {
-        "value": 238186
+        "value": 240418
       }
     },
     "generate/corpus/type_refs": {
       "instructions": {
-        "value": 212946
+        "value": 215631
       }
     },
     "generate/corpus/validators": {
       "instructions": {
-        "value": 2560912
+        "value": 2564359
       }
     },
     "generate/corpus/validators_on_decode": {
       "instructions": {
-        "value": 2678630
+        "value": 2685915
       }
     }
   },
-  "commit": "42b5c806a09606668846d550a90e507a99e025ef",
+  "commit": "898d1a75828ac537aad2446dd416f8b3b33bcdeb",
   "format": 2,
-  "run": "https://github.com/ComlineProject/comline-rust/actions/runs/52425557528",
+  "run": "https://github.com/ComlineProject/comline-rust/actions/runs/52635336934",
   "toolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
 }
