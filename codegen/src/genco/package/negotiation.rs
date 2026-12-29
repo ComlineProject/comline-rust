@@ -92,6 +92,10 @@ pub fn render_internals(req: &GenerateRequest, package: &Package, shape: &Shape)
         let bytes = bytes.iter().map(|b| format!("{b:#04x}"));
         quote!($(per_protocol("Hash128"))([$(for b in bytes join (, ) => $b)]))
     };
+    let identity = |bytes: &[u8; 4]| -> rust::Tokens {
+        let bytes = bytes.iter().map(|b| format!("{b:#04x}"));
+        quote!($(per_protocol("Identity"))([$(for b in bytes join (, ) => $b)]))
+    };
     let release = |(major, minor, patch): (u32, u32, u32)| -> rust::Tokens {
         quote!($(per_protocol("Release"))::new($(major.to_string()), $(minor.to_string()), $(patch.to_string())))
     };
@@ -108,18 +112,51 @@ pub fn render_internals(req: &GenerateRequest, package: &Package, shape: &Shape)
     });
 
     let entries = parts.protocols.iter().map(|p| {
-        let functions = p.functions.iter().map(|(f, n)| format!("`{f}` {n}")).collect::<Vec<_>>().join(", ");
-        let numbers = p.function_numbers().iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
+        let mut listing = p.functions.iter().map(|f| format!("`{}` {}", f.name, f.number)).collect::<Vec<_>>().join(", ");
+        if !p.additions.is_empty() {
+            let added = p.additions.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ");
+            listing.push_str(&format!(".\nAdded to their calls since they were released: {added}"));
+        }
+        let listed = p.listed().into_iter().map(|f| {
+            quote!($(per_protocol("FunctionEntry")) { number: $(f.number.to_string()), identity: $(identity(&f.identity)) })
+        });
+        let additions = p.additions.iter().map(|a| {
+            let functions = a.functions.iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
+            let added = a.added.iter().map(|n| {
+                quote!($(per_protocol("AddedEntry")) { number: $(n.number.to_string()), identity: $(identity(&n.identity)) })
+            });
+            quote! {
+                $(per_protocol("AdditionEntry")) {
+                    place: $(identity(&a.place)),
+                    functions: &[$functions],
+                    added: &[
+                        $(for n in added => $n,$['\r'])
+                    ],
+                },
+            }
+        });
+        let additions = match p.additions.is_empty() {
+            true => quote!(&[]),
+            false => quote! {
+                &[
+                    $(for a in additions => $a$['\r'])
+                ]
+            },
+        };
         quote! {
             $(render_docs(Some(&format!(
-                "`{}`, line {}, wire number {}: {functions}", display_path(&p.namespace, &p.name), p.line, p.number
+                "`{}`, line {}, wire number {}: {listing}", display_path(&p.namespace, &p.name), p.line, p.number
             ))))
             #[doc(hidden)]
             pub const $(entry_const(&p.namespace, &p.name)): $(per_protocol("ProtocolEntry"))<'static> = $(per_protocol("ProtocolEntry")) {
                 number: $(p.number.to_string()),
+                identity: $(identity(&p.identity)),
                 line: $(release(p.release)),
                 shape_hash: $(hash(&p.shape_hash)),
-                functions: &[$numbers],
+                functions: &[
+                    $(for f in listed => $f,$['\r'])
+                ],
+                additions: $additions,
             };
         }
     });

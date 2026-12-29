@@ -2938,26 +2938,55 @@ protocol Chat {
 "#;
 
 /// Version 0.2.0: `shout` moved first and `whisper` added in between. Each
-/// keeps its wire number, so an old peer still answers the right one.
+/// keeps its wire number, so an old peer still answers the right one. `shout`
+/// can now end with an error too.
 const CHAT_V2: &str = r#"
+error Hoarse {
+    message = "no voice left"
+}
+
 @envelope = "comline.call@3"
 @handshake = { name = "comline.handshake@2", newer_consumer = "degrade" }
 protocol Chat {
-    function shout(text: string) -> u32;
+    function shout(text: string) -> u32 ! Hoarse;
     function whisper(text: string) -> u32;
     function hello(name: string) -> u32;
 }
 "#;
 
+/// Another build after 0.1.0, which added another function than [`CHAT_V2`]:
+/// each got the next free number, so number 2 is `whisper` there and `kick` here.
+/// So did the error that `shout` can end with: 0 is `Hoarse` there and `Banned` here.
+const CHAT_FORK: &str = r#"
+error Banned {
+    message = "not allowed to shout"
+}
+
+@envelope = "comline.call@3"
+@handshake = { name = "comline.handshake@2", newer_consumer = "degrade" }
+protocol Chat {
+    function hello(name: string) -> u32;
+    function shout(text: string) -> u32 ! Banned;
+    function kick(name: string) -> u32;
+}
+"#;
+
 /// The facts core's history would give `chat::Chat` at `version`, with the
-/// encodings' real parameter hashes.
+/// encodings' real parameter hashes, where `shout` (1) has gained the `errors`
+/// since 0.1.0. What a number stands for is its name here, in hex: the handshake
+/// takes the first 4 bytes.
 fn chat_facts(
     id: &str,
     version: &str,
     shape: &str,
     functions: &[(&str, u16)],
+    errors: &[(&str, u32)],
 ) -> comline_codegen::facts::PackageFacts {
-    use comline_codegen::facts::{WireEntryFacts, FunctionFacts, PackageFacts, ProtocolFacts};
+    use comline_codegen::facts::{
+        AddedFacts, AdditionFacts, FunctionFacts, PackageFacts, ProtocolFacts, WireEntryFacts,
+    };
+    let hex = |name: &str| -> String { name.bytes().map(|b| format!("{b:02x}")).collect() };
+    let identity = |name: &str| Some(hex(name));
     let wire_entry = |kind: &str, name: &str| {
         let e = comline_core::compat::wire_facts(kind, name, Default::default());
         WireEntryFacts {
@@ -2976,6 +3005,7 @@ fn chat_facts(
             name: "Chat".into(),
             line: "0.1.0".into(),
             number: 0,
+            identity: identity("Chat"),
             shape_hash: shape.repeat(32),
             functions: functions
                 .iter()
@@ -2983,6 +3013,20 @@ fn chat_facts(
                     name: (*name).into(),
                     since: "0.1.0".into(),
                     number: *number,
+                    identity: identity(name),
+                })
+                .collect(),
+            additions: errors
+                .iter()
+                .map(|(name, number)| AdditionFacts {
+                    path: format!("chat::{name}"),
+                    place: format!("e44{number:05x}"),
+                    functions: vec![1],
+                    added: vec![AddedFacts {
+                        name: (*name).into(),
+                        number: *number,
+                        identity: hex(name),
+                    }],
                 })
                 .collect(),
         }],
@@ -3028,23 +3072,23 @@ fn chat_request(
     }
 }
 
-/// Three crates generated from the package's versions: `c2_old` (0.1.0),
-/// `c2_new` (0.2.0, functions reordered and one added), and `c2_alien` (the
-/// 0.1.0 schema under another package id). `c2_new`'s tests run against
-/// the other two.
+/// Four crates generated from the package's versions: `c2_old` (0.1.0),
+/// `c2_new` (0.2.0, functions reordered, and one and an error added), `c2_fork`
+/// (another function and another error added instead), and `c2_alien` (the 0.1.0
+/// schema under another package id). `c2_new`'s tests run against the other three.
 fn check_handshake2_crates(label: &str, async_api: bool, behaviour: &str) {
     const ID: &str = "0123456789abcdef0123456789abcdef";
     const ALIEN: &str = "fedcba9876543210fedcba9876543210";
     let old = chat_request(
         "c2-old",
         CHAT_V1,
-        chat_facts(ID, "0.1.0", "aa", &[("hello", 0), ("shout", 1)]),
+        chat_facts(ID, "0.1.0", "aa", &[("hello", 0), ("shout", 1)], &[]),
         async_api,
     );
     let alien = chat_request(
         "c2-alien",
         CHAT_V1,
-        chat_facts(ALIEN, "0.1.0", "aa", &[("hello", 0), ("shout", 1)]),
+        chat_facts(ALIEN, "0.1.0", "aa", &[("hello", 0), ("shout", 1)], &[]),
         async_api,
     );
     let new = chat_request(
@@ -3055,13 +3099,26 @@ fn check_handshake2_crates(label: &str, async_api: bool, behaviour: &str) {
             "0.2.0",
             "bb",
             &[("shout", 1), ("whisper", 2), ("hello", 0)],
+            &[("Hoarse", 0)],
+        ),
+        async_api,
+    );
+    let fork = chat_request(
+        "c2-fork",
+        CHAT_FORK,
+        chat_facts(
+            ID,
+            "0.2.0-dev.1",
+            "cc",
+            &[("hello", 0), ("shout", 1), ("kick", 2)],
+            &[("Banned", 0)],
         ),
         async_api,
     );
 
     let dir = std::env::temp_dir().join(format!("comline-rust-c2-{label}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
-    for (sub, req) in [("old", &old), ("alien", &alien), ("new", &new)] {
+    for (sub, req) in [("old", &old), ("alien", &alien), ("fork", &fork), ("new", &new)] {
         for f in generate_rust(req).expect("generation") {
             let path = dir.join(sub).join(&f.path);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -3084,7 +3141,10 @@ fn check_handshake2_crates(label: &str, async_api: bool, behaviour: &str) {
 
     let manifest = dir.join("new/Cargo.toml");
     let mut contents = fs::read_to_string(&manifest).unwrap();
-    contents.push_str("\n[dev-dependencies]\nc2-old = { path = \"../old\" }\nc2-alien = { path = \"../alien\" }\n");
+    contents.push_str("\n[dev-dependencies]\n");
+    for sub in ["old", "alien", "fork"] {
+        contents.push_str(&format!("c2-{sub} = {{ path = \"../{sub}\" }}\n"));
+    }
     if async_api {
         contents.push_str(
             "tokio = { version = \"1\", features = [\"rt-multi-thread\", \"macros\"] }\n",
@@ -3095,7 +3155,7 @@ fn check_handshake2_crates(label: &str, async_api: bool, behaviour: &str) {
         .filter(|p| !p.is_empty())
     {
         let runtime = std::fs::canonicalize(&runtime).unwrap();
-        for sub in ["old", "alien", "new"] {
+        for sub in ["old", "alien", "fork", "new"] {
             let m = dir.join(sub).join("Cargo.toml");
             let mut c = if sub == "new" {
                 contents.clone()
@@ -3134,8 +3194,9 @@ fn check_handshake2_crates(label: &str, async_api: bool, behaviour: &str) {
 
 /// A client of version 0.2.0 calls a server of 0.1.0: by number, so the
 /// reordered functions still reach the right handler; the function the
-/// server lacks fails locally (`newer_consumer = degrade`), saying which;
-/// and a server of another package is refused, at both ends.
+/// server lacks fails locally (`newer_consumer = degrade`), saying which, as
+/// does one whose number is another function there, and one whose error is
+/// another there; and a server of another package is refused, at both ends.
 #[test]
 fn datagram3_and_handshake2_connect_two_versions() {
     check_handshake2_crates("sync", false, HANDSHAKE2_BEHAVIOUR);
@@ -3154,6 +3215,19 @@ impl c2_old::chat::Chat for Old {
     }
     fn shout(&self, _peer: &mut impl Peer, text: &str) -> Result<u32, Fault<c2_old::chat::ChatShoutError>> {
         Ok(100 + text.len() as u32)
+    }
+}
+
+struct Fork;
+impl c2_fork::chat::Chat for Fork {
+    fn hello(&self, _peer: &mut impl Peer, name: &str) -> Result<u32, Fault<c2_fork::chat::ChatHelloError>> {
+        Ok(name.len() as u32)
+    }
+    fn shout(&self, _peer: &mut impl Peer, text: &str) -> Result<u32, Fault<c2_fork::chat::ChatShoutError>> {
+        Ok(100 + text.len() as u32)
+    }
+    fn kick(&self, _peer: &mut impl Peer, name: &str) -> Result<u32, Fault<c2_fork::chat::ChatKickError>> {
+        panic!("nobody kicked {name}")
     }
 }
 
@@ -3192,6 +3266,27 @@ fn a_newer_client_calls_an_older_server_by_number() {
 }
 
 #[test]
+fn a_call_is_not_made_where_its_numbers_are_other_things() {
+    let (a, b) = duplex();
+    let server = thread::spawn(move || c2_fork::serve(b, c2_fork::Services { chat: Fork }));
+    let mut conn = c2_new::connect(a).unwrap();
+
+    let err = c2_new::chat::ChatSender::new(&mut conn).whisper("psst").unwrap_err();
+    assert!(
+        matches!(err, CallError::Runtime(RuntimeError::Unavailable { cause: UnavailableCause::PeerLacks })),
+        "{err:?}"
+    );
+    let err = c2_new::chat::ChatSender::new(&mut conn).shout("hey").unwrap_err();
+    assert!(
+        matches!(err, CallError::Runtime(RuntimeError::Unavailable { cause: UnavailableCause::PeerLacks })),
+        "{err:?}"
+    );
+    assert_eq!(c2_new::chat::ChatSender::new(&mut conn).hello("ana").unwrap(), 3);
+    drop(conn);
+    let _ = server.join().unwrap();
+}
+
+#[test]
 fn another_package_is_refused_at_both_ends() {
     let (a, b) = duplex();
     let server = thread::spawn(move || c2_alien::serve(b, c2_alien::Services { chat: Alien }));
@@ -3219,6 +3314,19 @@ impl c2_old::chat::Chat for Old {
     }
     async fn shout(&self, _peer: &impl AsyncPeer, text: &str) -> Result<u32, Fault<c2_old::chat::ChatShoutError>> {
         Ok(100 + text.len() as u32)
+    }
+}
+
+struct Fork;
+impl c2_fork::chat::Chat for Fork {
+    async fn hello(&self, _peer: &impl AsyncPeer, name: &str) -> Result<u32, Fault<c2_fork::chat::ChatHelloError>> {
+        Ok(name.len() as u32)
+    }
+    async fn shout(&self, _peer: &impl AsyncPeer, text: &str) -> Result<u32, Fault<c2_fork::chat::ChatShoutError>> {
+        Ok(100 + text.len() as u32)
+    }
+    async fn kick(&self, _peer: &impl AsyncPeer, name: &str) -> Result<u32, Fault<c2_fork::chat::ChatKickError>> {
+        panic!("nobody kicked {name}")
     }
 }
 
@@ -3256,6 +3364,32 @@ async fn a_newer_client_calls_an_older_server_by_number() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_call_is_not_made_where_its_numbers_are_other_things() {
+    let (dialler, acceptor) = async_duplex();
+    let server = tokio::spawn(c2_fork::serve(acceptor, c2_fork::Services { chat: Fork }, Default::default()));
+    let client = c2_new::connect(dialler, Default::default()).await.unwrap();
+    let to_server = client.handle();
+    let client = tokio::spawn(client.run());
+
+    let chat = c2_new::chat::ChatAsyncSender::new(&to_server);
+    let err = chat.whisper("psst").await.unwrap_err();
+    assert!(
+        matches!(err, CallError::Runtime(RuntimeError::Unavailable { cause: UnavailableCause::PeerLacks })),
+        "{err:?}"
+    );
+    let err = chat.shout("hey").await.unwrap_err();
+    assert!(
+        matches!(err, CallError::Runtime(RuntimeError::Unavailable { cause: UnavailableCause::PeerLacks })),
+        "{err:?}"
+    );
+    assert_eq!(chat.hello("ana").await.unwrap(), 3);
+
+    to_server.close();
+    client.await.unwrap().unwrap();
+    let _ = server.await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn another_package_is_refused_at_both_ends() {
     let (dialler, acceptor) = async_duplex();
     let server = tokio::spawn(c2_alien::serve(acceptor, c2_alien::Services { chat: Alien }, Default::default()));
@@ -3275,6 +3409,7 @@ fn datagram3_without_its_facts_is_refused() {
         "0.1.0",
         "aa",
         &[("hello", 0), ("shout", 1)],
+        &[],
     );
     let mut req = chat_request("c2", CHAT_V1, facts.clone(), false);
     req.facts = None;

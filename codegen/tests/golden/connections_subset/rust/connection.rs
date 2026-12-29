@@ -367,36 +367,54 @@ pub const PACKAGE: per_protocol::PackageFacts<'static> = per_protocol::PackageFa
 #[doc(hidden)]
 pub const P_CONFORMANCE_CHAT: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 0,
+    identity: per_protocol::Identity([0xa1, 0xb2, 0x00, 0x00]),
     line: per_protocol::Release::new(0, 1, 0),
     shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
-    functions: &[0, 1],
+    functions: &[
+        per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
+        per_protocol::FunctionEntry { number: 1, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x01]) },
+    ],
+    additions: &[],
 };
 
 /// `conformance::Events`, line 0.1.0, wire number 1: `shown` 0
 #[doc(hidden)]
 pub const P_CONFORMANCE_EVENTS: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 1,
+    identity: per_protocol::Identity([0xa1, 0xb2, 0x00, 0x01]),
     line: per_protocol::Release::new(0, 1, 0),
     shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
-    functions: &[0],
+    functions: &[
+        per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
+    ],
+    additions: &[],
 };
 
 /// `conformance::admin::Admin`, line 0.1.0, wire number 2: `kick` 1, `ban` 0
 #[doc(hidden)]
 pub const P_CONFORMANCE_ADMIN_ADMIN: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 2,
+    identity: per_protocol::Identity([0xa1, 0xb2, 0x00, 0x02]),
     line: per_protocol::Release::new(0, 1, 0),
     shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
-    functions: &[0, 1],
+    functions: &[
+        per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
+        per_protocol::FunctionEntry { number: 1, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x01]) },
+    ],
+    additions: &[],
 };
 
 /// `conformance::admin::Alerts`, line 0.1.0, wire number 3: `raised` 0
 #[doc(hidden)]
 pub const P_CONFORMANCE_ADMIN_ALERTS: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 3,
+    identity: per_protocol::Identity([0xa1, 0xb2, 0x00, 0x03]),
     line: per_protocol::Release::new(0, 1, 0),
     shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
-    functions: &[0],
+    functions: &[
+        per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
+    ],
+    additions: &[],
 };
 
 /// The `comline.handshake@2` handshake's parameters, as the package writes them.

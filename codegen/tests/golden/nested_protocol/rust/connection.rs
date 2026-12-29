@@ -219,9 +219,13 @@ pub const PACKAGE: per_protocol::PackageFacts<'static> = per_protocol::PackageFa
 #[doc(hidden)]
 pub const P_CHAT_ADMIN_ADMIN: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 0,
+    identity: per_protocol::Identity([0xa1, 0xb2, 0x00, 0x00]),
     line: per_protocol::Release::new(0, 1, 0),
     shape_hash: per_protocol::Hash128([0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a, 0x5a]),
-    functions: &[0],
+    functions: &[
+        per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
+    ],
+    additions: &[],
 };
 
 /// The `comline.handshake@2` handshake's parameters, as the package writes them.
