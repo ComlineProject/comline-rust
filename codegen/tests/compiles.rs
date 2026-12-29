@@ -16,6 +16,7 @@ use comline_codegen_rust::generate_rust;
 use comline_core::schema::ir::frozen::types::{Literal, PrimitiveType, TypeRef};
 use comline_core::schema::ir::frozen::unit_items;
 use comline_core::schema::ir::frozen::unit::{ConfigValue, FrozenArgument, FrozenUnit, Guarantee};
+use comline_core::wire::WireKind;
 
 mod common;
 
@@ -1903,6 +1904,162 @@ fn a_third_party_envelope_and_format_build() {
     );
 }
 
+/// A declared format and connection envelope that write bytes no official one
+/// does: calls made through the package's `serve` and `connect` go through
+/// both, which the stub counts and refuses anything else.
+#[test]
+fn a_declared_format_and_connection_envelope_carry_the_calls() {
+    let mapping = |ty: &str, kind: WireKind, facts: &[(&str, &str)]| comline_codegen::protocol::WireMapping {
+        type_path: format!("acme_encodings::{ty}"),
+        package: Some("acme-encodings".into()),
+        version: Some("0.2".into()),
+        kind: Some(kind),
+        facts: facts.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        ..Default::default()
+    };
+    let mut encodings = comline_codegen::wire::official_for("rust");
+    encodings.insert(
+        "com.acme.framed@1".into(),
+        mapping("Framed", WireKind::Envelope, &[("directions", "both"), ("protocol", "named")]),
+    );
+    encodings.insert("com.acme.tagged@1".into(), mapping("Tagged", WireKind::Format, &[]));
+    let parameters = [("envelope", "com.acme.framed@1"), ("handshake", "comline.handshake@1")]
+        .map(|(name, value)| FrozenUnit::Property { name: name.into(), value: ConfigValue::Str(value.into()) })
+        .into();
+    let link = FrozenUnit::Protocol(unit_items::Protocol {
+        docstring: String::new(),
+        parameters,
+        name: "Link".into(),
+        functions: vec![function("now", vec![], Some(TypeRef::Primitive(PrimitiveType::U32)), vec![])],
+        span: (0, 0),
+    });
+    let req = GenerateRequest {
+        mode: Mode::Lib,
+        schemas: vec![("framed".to_string(), vec![link])],
+        package: PackageMeta { name: "comline-codegen-rust-framedtest".into(), version: "0.0.0".into() },
+        target: TargetLanguage { language: "rust".into(), version: comline_codegen_rust::LANG_VERSION.into() },
+        wire_format: "com.acme.tagged@1".into(),
+        external_std: false,
+        validate_on_decode: Default::default(),
+        async_api: false,
+        wire: encodings,
+        facts: None,
+        dependencies: vec![],
+        provenance: Default::default(),
+        linked: Default::default(),
+    };
+    build_against_acme_stub("framed", &req, FRAMED_STUB, Some(FRAMED_BEHAVIOUR));
+}
+
+/// `Framed` is `comline.call@2` after a `0xac` byte, `Tagged` JSON after a
+/// `0xad` one.
+const FRAMED_STUB: &str = r##"
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use comline_runtime::contract::{
+    BufMut, Call, Call2Envelope, ConnectionEnvelope, Frame, Outcome, ProtocolNumber, RuntimeError, WireFormat,
+};
+use comline_runtime::format::Json;
+use serde::{Deserialize, Serialize};
+
+/// Frames written.
+pub static FRAMES: AtomicUsize = AtomicUsize::new(0);
+
+/// Values read.
+pub static VALUES: AtomicUsize = AtomicUsize::new(0);
+
+/// Starts a frame of this envelope. Counted here, as a reply is read twice.
+fn mark(out: &mut dyn BufMut) {
+    FRAMES.fetch_add(1, Ordering::SeqCst);
+    out.put_slice(&[0xac]);
+}
+
+#[derive(Default)]
+pub struct Framed;
+
+impl ConnectionEnvelope for Framed {
+    fn name(&self) -> &'static str {
+        "com.acme.framed@1"
+    }
+
+    fn encode_request<W: WireFormat, P: Serialize + ?Sized>(
+        &self, protocol: ProtocolNumber, call: Call, request_id: u64, one_way: bool, params: &P, fmt: &W,
+        out: &mut dyn BufMut,
+    ) -> Result<(), RuntimeError> {
+        mark(out);
+        Call2Envelope.encode_request(protocol, call, request_id, one_way, params, fmt, out)
+    }
+
+    fn encode_request_body(
+        &self, protocol: ProtocolNumber, call_id: u16, name: &str, request_id: u64, one_way: bool, params: &[u8],
+        out: &mut dyn BufMut,
+    ) {
+        mark(out);
+        Call2Envelope.encode_request_body(protocol, call_id, name, request_id, one_way, params, out)
+    }
+
+    fn encode_reply(&self, protocol: ProtocolNumber, request_id: u64, reply: &Outcome<'_>, out: &mut dyn BufMut) {
+        mark(out);
+        Call2Envelope.encode_reply(protocol, request_id, reply, out)
+    }
+
+    fn decode<'f>(&self, frame: &'f [u8]) -> Option<Frame<'f>> {
+        let inner = frame.strip_prefix(&[0xac])?;
+        Call2Envelope.decode(inner)
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Tagged;
+
+impl WireFormat for Tagged {
+    fn name(&self) -> &'static str {
+        "com.acme.tagged@1"
+    }
+
+    fn encode<T: Serialize + ?Sized>(&self, value: &T, out: &mut dyn BufMut) -> Result<(), RuntimeError> {
+        out.put_slice(&[0xad]);
+        Json.encode(value, out)
+    }
+
+    fn decode<'de, T: Deserialize<'de>>(&self, bytes: &'de [u8]) -> Result<T, RuntimeError> {
+        let inner = bytes.strip_prefix(&[0xad]).expect("com.acme.tagged@1");
+        VALUES.fetch_add(1, Ordering::SeqCst);
+        Json.decode(inner)
+    }
+}
+"##;
+
+const FRAMED_BEHAVIOUR: &str = r##"
+use std::sync::atomic::Ordering;
+
+use acme_encodings::{FRAMES, VALUES};
+use comline_codegen_rust_framedtest::framed::*;
+use comline_codegen_rust_framedtest::{connect, serve, Services};
+use comline_runtime::contract::{Fault, Peer};
+use comline_runtime::transport::duplex;
+
+struct LinkImpl;
+impl Link for LinkImpl {
+    fn now(&self, _peer: &mut impl Peer) -> Result<u32, Fault<LinkNowError>> {
+        Ok(42)
+    }
+}
+
+#[test]
+fn calls_go_through_the_declared_format_and_envelope() {
+    let (dialler, acceptor) = duplex();
+    let server = std::thread::spawn(move || serve(acceptor, Services::new().with_link(LinkImpl)));
+    let mut conn = connect(dialler).unwrap();
+    assert_eq!(LinkSender::new(&mut conn).now().unwrap(), 42);
+    drop(conn);
+    let _ = server.join().unwrap();
+    // A request and its reply.
+    assert_eq!(FRAMES.load(Ordering::SeqCst), 2);
+    assert!(VALUES.load(Ordering::SeqCst) >= 1);
+}
+"##;
+
 /// Generate `req` (a `lib` crate that depends on `acme-encodings`) and build
 /// it against a stub `acme-encodings` whose `src/lib.rs` is `stub`, linking
 /// the same runtime the generated crate does. Given a test file, it's added
@@ -1946,7 +2103,7 @@ fn build_against_acme_stub(
     fs::create_dir_all(stub_dir.join("src")).unwrap();
     fs::write(
         stub_dir.join("Cargo.toml"),
-        format!("[package]\nname = \"acme-encodings\"\nversion = \"0.2.0\"\nedition = \"2021\"\n\n[dependencies]\n{runtime}\n{futures}"),
+        format!("[package]\nname = \"acme-encodings\"\nversion = \"0.2.0\"\nedition = \"2021\"\n\n[dependencies]\nserde = \"1\"\n{runtime}\n{futures}"),
     )
     .unwrap();
     fs::write(stub_dir.join("src/lib.rs"), stub).unwrap();
