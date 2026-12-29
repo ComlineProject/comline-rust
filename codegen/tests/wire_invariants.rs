@@ -34,11 +34,20 @@ fn varint(mut value: u32, out: &mut Vec<u8>) {
 
 /// The bytes of the `Hash128([0x.., ..])` written on `line`.
 fn hash_on(line: &str) -> Vec<u8> {
+    bytes_on(line, "Hash128([")
+}
+
+/// The bytes of the `Identity([0x.., ..])` written on `line`.
+fn identity_on(line: &str) -> Vec<u8> {
+    bytes_on(line, "Identity([")
+}
+
+fn bytes_on(line: &str, opening: &str) -> Vec<u8> {
     let inner = line
-        .split("Hash128([")
+        .split(opening)
         .nth(1)
         .and_then(|rest| rest.split("])").next())
-        .unwrap_or_else(|| panic!("no hash on `{line}`"));
+        .unwrap_or_else(|| panic!("no `{opening}` on `{line}`"));
     inner
         .split(", ")
         .map(|byte| u8::from_str_radix(byte.trim_start_matches("0x"), 16).unwrap())
@@ -111,6 +120,7 @@ fn header_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
 /// entry's opening line.
 fn entry_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
     let mut out = Vec::new();
+    let mut functions = Vec::new();
     for line in lines.by_ref() {
         let line = line.trim();
         if line == "};" {
@@ -118,17 +128,20 @@ fn entry_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
         }
         if line.starts_with("number: ") {
             varint(numbers_after(line, "number: ", ',')[0], &mut out);
+        } else if line.starts_with("identity: ") {
+            out.extend(identity_on(line));
         } else if line.starts_with("line: ") {
             release_on(line, &mut out);
         } else if line.starts_with("shape_hash: ") {
             out.extend(hash_on(line));
-        } else if line.starts_with("functions: ") {
-            let functions = numbers_after(line, "functions: &[", ']');
-            varint(functions.len() as u32, &mut out);
-            for f in functions {
-                varint(f, &mut out);
-            }
+        } else if line.starts_with("per_protocol::FunctionEntry {") {
+            functions.push((numbers_after(line, "number: ", ',')[0], identity_on(line)));
         }
+    }
+    varint(functions.len() as u32, &mut out);
+    for (number, identity) in functions {
+        varint(number, &mut out);
+        out.extend(identity);
     }
     out
 }

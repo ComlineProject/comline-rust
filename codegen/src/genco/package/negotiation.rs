@@ -92,6 +92,10 @@ pub fn render_internals(req: &GenerateRequest, package: &Package, shape: &Shape)
         let bytes = bytes.iter().map(|b| format!("{b:#04x}"));
         quote!($(per_protocol("Hash128"))([$(for b in bytes join (, ) => $b)]))
     };
+    let identity = |bytes: &[u8; 4]| -> rust::Tokens {
+        let bytes = bytes.iter().map(|b| format!("{b:#04x}"));
+        quote!($(per_protocol("Identity"))([$(for b in bytes join (, ) => $b)]))
+    };
     let release = |(major, minor, patch): (u32, u32, u32)| -> rust::Tokens {
         quote!($(per_protocol("Release"))::new($(major.to_string()), $(minor.to_string()), $(patch.to_string())))
     };
@@ -108,8 +112,10 @@ pub fn render_internals(req: &GenerateRequest, package: &Package, shape: &Shape)
     });
 
     let entries = parts.protocols.iter().map(|p| {
-        let functions = p.functions.iter().map(|(f, n)| format!("`{f}` {n}")).collect::<Vec<_>>().join(", ");
-        let numbers = p.function_numbers().iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
+        let functions = p.functions.iter().map(|f| format!("`{}` {}", f.name, f.number)).collect::<Vec<_>>().join(", ");
+        let listed = p.listed().into_iter().map(|f| {
+            quote!($(per_protocol("FunctionEntry")) { number: $(f.number.to_string()), identity: $(identity(&f.identity)) })
+        });
         quote! {
             $(render_docs(Some(&format!(
                 "`{}`, line {}, wire number {}: {functions}", display_path(&p.namespace, &p.name), p.line, p.number
@@ -117,9 +123,12 @@ pub fn render_internals(req: &GenerateRequest, package: &Package, shape: &Shape)
             #[doc(hidden)]
             pub const $(entry_const(&p.namespace, &p.name)): $(per_protocol("ProtocolEntry"))<'static> = $(per_protocol("ProtocolEntry")) {
                 number: $(p.number.to_string()),
+                identity: $(identity(&p.identity)),
                 line: $(release(p.release)),
                 shape_hash: $(hash(&p.shape_hash)),
-                functions: &[$numbers],
+                functions: &[
+                    $(for f in listed => $f,$['\r'])
+                ],
             };
         }
     });
