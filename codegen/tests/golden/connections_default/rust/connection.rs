@@ -301,6 +301,7 @@ pub const P_CONFORMANCE_CHAT: per_protocol::ProtocolEntry<'static> = per_protoco
     functions: &[
         per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
     ],
+    additions: &[],
 };
 
 /// `conformance::Events`, line 0.1.0, wire number 1: `shown` 1, `ping` 0
@@ -314,6 +315,7 @@ pub const P_CONFORMANCE_EVENTS: per_protocol::ProtocolEntry<'static> = per_proto
         per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
         per_protocol::FunctionEntry { number: 1, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x01]) },
     ],
+    additions: &[],
 };
 
 /// The `comline.handshake@2` handshake's parameters, as the package writes them.

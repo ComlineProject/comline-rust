@@ -8,10 +8,21 @@ use serde::{Deserialize, Serialize};
 
 /// Canonical digest of the frozen IR this file was generated from — the
 /// two ends of a connection must agree on it, and the handshake checks.
-pub const IR_HASH: u64 = 0x9328a48fb76a93df;
+pub const IR_HASH: u64 = 0xc2b8607d677d10a8;
 
 #[doc(hidden)]
 pub use crate::connection::{CONNECTION_IR_HASH, Format};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Away {}
+
+impl core::fmt::Display for Away {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Away occurred")
+    }
+}
+
+impl core::error::Error for Away {}
 
 #[doc(hidden)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,9 +30,43 @@ pub struct ChatSendParams {
     pub text: u32,
 }
 
-pub type ChatSendError = ::core::convert::Infallible;
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChatSendError {
+    Away(Away),
+}
 
-pub type ChatError = ::core::convert::Infallible;
+impl core::fmt::Display for ChatSendError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            ChatSendError::Away(e) => e.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for ChatSendError {}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChatError {
+    Away(Away),
+}
+
+impl core::fmt::Display for ChatError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            ChatError::Away(e) => e.fmt(f),
+        }
+    }
+}
+
+impl core::error::Error for ChatError {}
+
+impl From<ChatSendError> for ChatError {
+    fn from(e: ChatSendError) -> Self {
+        match e {
+            ChatSendError::Away(x) => ChatError::Away(x),
+        }
+    }
+}
 
 pub trait Chat {
     fn send(&self, peer: &mut impl Peer, text: u32) -> Result<u32, Fault<ChatSendError>>;
@@ -78,7 +123,11 @@ impl<S: Chat> Dispatch for ChatDispatcher<S> {
                         peer.format().encode(&value, &mut body)?;
                         reply.ok(&body);
                     }
-                    Err(Fault::App(never)) => match never {},
+                    Err(Fault::App(ChatSendError::Away(e))) => {
+                        let mut body = Vec::new();
+                        peer.format().encode(&e, &mut body)?;
+                        reply.err(0u16, &body);
+                    }
                     Err(Fault::Internal) => reply.fault(),
                 }
                 Ok(())
@@ -144,6 +193,10 @@ impl<'p, P: Peer> ChatSender<'p, P> {
         let (reply, fmt) = self.0.call(Self::PROTOCOL, Call::new(1, "send"), &ChatSendParams { text })?;
         match reply {
             Outcome::Ok(payload) => fmt.decode(payload).map_err(CallError::Runtime),
+            Outcome::Err { id: 0u16, body } => {
+                let e: Away = fmt.decode(body)?;
+                Err(CallError::App(ChatSendError::Away(e)))
+            }
             Outcome::Err { id, .. } => Err(CallError::Runtime(RuntimeError::Remote { id })),
             Outcome::Fault => Err(CallError::Runtime(RuntimeError::Provider)),
         }

@@ -225,6 +225,7 @@ pub const P_API_CHAT: per_protocol::ProtocolEntry<'static> = per_protocol::Proto
     functions: &[
         per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
     ],
+    additions: &[],
 };
 
 /// The `comline.handshake@2` handshake's parameters, as the package writes them.

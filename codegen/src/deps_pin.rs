@@ -27,7 +27,7 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// `DefaultObserver` (#254), which generated types name as their default: in
 /// debug builds it records when `COMLINE_TRACE` asks for it, and in release
 /// builds it does nothing.
-pub const RUNTIME_REV: &str = "4d964f92911133ec327a0f4bb49b63ef38fd50cb";
+pub const RUNTIME_REV: &str = "06e090cb4f925c9e729ee90404cab1c30701fadd";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of

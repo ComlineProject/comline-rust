@@ -18,7 +18,7 @@ use comline_runtime::transport::Transport;
 
 /// Digest of every schema in the package — what a connection's handshake
 /// checks, so both ends agree on each protocol's number.
-pub const CONNECTION_IR_HASH: u64 = 0x9328a48fb76a93df;
+pub const CONNECTION_IR_HASH: u64 = 0xc2b8607d677d10a8;
 
 /// The package's wire format (`wire.format`).
 pub type Format = comline_runtime::format::Packed;
@@ -215,7 +215,8 @@ pub const PACKAGE: per_protocol::PackageFacts<'static> = per_protocol::PackageFa
     ],
 };
 
-/// `conformance::Chat`, line 0.1.0, wire number 0: `send` 1, `leave` 0
+/// `conformance::Chat`, line 0.1.0, wire number 0: `send` 1, `leave` 0.
+/// Added to their calls since they were released: `conformance::Away` (`Away` 0)
 #[doc(hidden)]
 pub const P_CONFORMANCE_CHAT: per_protocol::ProtocolEntry<'static> = per_protocol::ProtocolEntry {
     number: 0,
@@ -225,6 +226,15 @@ pub const P_CONFORMANCE_CHAT: per_protocol::ProtocolEntry<'static> = per_protoco
     functions: &[
         per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
         per_protocol::FunctionEntry { number: 1, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x01]) },
+    ],
+    additions: &[
+        per_protocol::AdditionEntry {
+            place: per_protocol::Identity([0xc3, 0xd4, 0x00, 0x00]),
+            functions: &[1],
+            added: &[
+                per_protocol::AddedEntry { number: 0, identity: per_protocol::Identity([0xe5, 0xf6, 0x00, 0x00]) },
+            ],
+        },
     ],
 };
 

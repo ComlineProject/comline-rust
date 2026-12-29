@@ -374,6 +374,7 @@ pub const P_CONFORMANCE_CHAT: per_protocol::ProtocolEntry<'static> = per_protoco
         per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
         per_protocol::FunctionEntry { number: 1, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x01]) },
     ],
+    additions: &[],
 };
 
 /// `conformance::Events`, line 0.1.0, wire number 1: `shown` 0
@@ -386,6 +387,7 @@ pub const P_CONFORMANCE_EVENTS: per_protocol::ProtocolEntry<'static> = per_proto
     functions: &[
         per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
     ],
+    additions: &[],
 };
 
 /// `conformance::admin::Admin`, line 0.1.0, wire number 2: `kick` 1, `ban` 0
@@ -399,6 +401,7 @@ pub const P_CONFORMANCE_ADMIN_ADMIN: per_protocol::ProtocolEntry<'static> = per_
         per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
         per_protocol::FunctionEntry { number: 1, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x01]) },
     ],
+    additions: &[],
 };
 
 /// `conformance::admin::Alerts`, line 0.1.0, wire number 3: `raised` 0
@@ -411,6 +414,7 @@ pub const P_CONFORMANCE_ADMIN_ALERTS: per_protocol::ProtocolEntry<'static> = per
     functions: &[
         per_protocol::FunctionEntry { number: 0, identity: per_protocol::Identity([0xf1, 0xe2, 0x00, 0x00]) },
     ],
+    additions: &[],
 };
 
 /// The `comline.handshake@2` handshake's parameters, as the package writes them.

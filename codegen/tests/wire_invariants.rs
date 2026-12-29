@@ -121,6 +121,8 @@ fn header_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
 fn entry_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
     let mut out = Vec::new();
     let mut functions = Vec::new();
+    // Each place, its functions and what was added there.
+    let mut additions: Vec<(Vec<u8>, Vec<u32>, Vec<(u32, Vec<u8>)>)> = Vec::new();
     for line in lines.by_ref() {
         let line = line.trim();
         if line == "};" {
@@ -136,12 +138,30 @@ fn entry_bytes<'a>(lines: &mut impl Iterator<Item = &'a str>) -> Vec<u8> {
             out.extend(hash_on(line));
         } else if line.starts_with("per_protocol::FunctionEntry {") {
             functions.push((numbers_after(line, "number: ", ',')[0], identity_on(line)));
+        } else if line.starts_with("place: ") {
+            additions.push((identity_on(line), Vec::new(), Vec::new()));
+        } else if let Some(addition) = additions.last_mut() {
+            if line.starts_with("functions: ") {
+                addition.1 = numbers_after(line, "functions: &[", ']');
+            } else if line.starts_with("per_protocol::AddedEntry {") {
+                addition.2.push((numbers_after(line, "number: ", ',')[0], identity_on(line)));
+            }
         }
     }
-    varint(functions.len() as u32, &mut out);
-    for (number, identity) in functions {
-        varint(number, &mut out);
-        out.extend(identity);
+    let identified = |numbers: Vec<(u32, Vec<u8>)>, out: &mut Vec<u8>| {
+        varint(numbers.len() as u32, out);
+        for (number, identity) in numbers {
+            varint(number, out);
+            out.extend(identity);
+        }
+    };
+    identified(functions, &mut out);
+    varint(additions.len() as u32, &mut out);
+    for (place, functions, added) in additions {
+        out.extend(place);
+        varint(functions.len() as u32, &mut out);
+        functions.into_iter().for_each(|f| varint(f, &mut out));
+        identified(added, &mut out);
     }
     out
 }
