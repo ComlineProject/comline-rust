@@ -1219,6 +1219,45 @@ fn external_std_without_any_std_reference_adds_no_dependency() {
     assert!(!cargo_toml.contains("comline_std"), "got: {cargo_toml}");
 }
 
+/// Whether std's code is inlined or linked is this end's business: the peer
+/// may do the other, and `comline.handshake@1` refuses it if the hashes
+/// differ. Both where the package's module states the hash and where, its
+/// protocols not sharing a connection, the schema's own file does.
+#[test]
+fn external_std_leaves_the_connection_hash_as_it_was() {
+    let protocol = |name: &str, provider: &str, envelope: &str| {
+        let property = |name: &str, value| FrozenUnit::Property { name: name.into(), value };
+        FrozenUnit::Protocol(unit_items::Protocol {
+            docstring: String::new(),
+            parameters: vec![
+                property("provider", ConfigValue::Name(provider.into())),
+                property("envelope", ConfigValue::Str(envelope.into())),
+            ],
+            name: name.to_string(),
+            functions: vec![],
+            span: (0, 0),
+        })
+    };
+    for (events_envelope, stated_in) in [("comline.call@2", "src/lib.rs"), ("jsonrpc", "src/main.rs")] {
+        let mut schemas = std_reference_schemas();
+        schemas[0].1.push(protocol("Chat", "Server", "comline.call@2"));
+        schemas[0].1.push(protocol("Events", "Client", events_envelope));
+        let hash = |req: GenerateRequest| {
+            let files = generate_rust(&req).unwrap();
+            let file = &files.iter().find(|f| f.path.to_str().unwrap() == stated_in).unwrap().contents;
+            file.lines()
+                .find(|line| line.contains("pub const CONNECTION_IR_HASH"))
+                .map(str::to_string)
+                .unwrap_or_else(|| panic!("no connection hash in {stated_in}: {file}"))
+        };
+        assert_eq!(
+            hash(lib_req(&schemas)),
+            hash(external_std_lib_req(&schemas)),
+            "inlined and external std, `Events` on `{events_envelope}`"
+        );
+    }
+}
+
 /// A package whose `main` names `shared`'s `Point` (its schema `geo`), and
 /// that dependency's schema, linked under `name` when one is given.
 fn linked_req(base: GenerateRequest, name: Option<&str>) -> GenerateRequest {

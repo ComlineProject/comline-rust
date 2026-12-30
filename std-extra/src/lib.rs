@@ -8,4 +8,4 @@ pub mod validators;
 /// How this crate was generated: the generator, its API revision and the
 /// options that shape its types. A crate linking this one checks it, beside
 /// each schema's `IR_HASH`.
-pub const GENERATION_FINGERPRINT: u64 = 0xa537217526ef711d;
+pub const GENERATION_FINGERPRINT: u64 = 0xebffbad2fb0f8e15;

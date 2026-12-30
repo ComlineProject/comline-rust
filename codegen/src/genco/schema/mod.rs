@@ -137,7 +137,10 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
     // An envelope that writes no grammar of its own carries what the
     // package's format encodes, so only a file with such a protocol has use
     // for it.
-    let needs_format = protocols.iter().any(|p| ctx.envelope_of(&p.parameters).grammar().is_none());
+    let mut needs_format = false;
+    for protocol in &protocols {
+        needs_format |= ctx.opening(&protocol.parameters)?.grammar.is_none();
+    }
 
     if ctx.package.is_some() {
         // The package module defines these once, and this file refers to
@@ -167,7 +170,7 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
                 "Digest of every schema in the package — what a connection's handshake\n\
                  checks, so both ends agree on each protocol's number."
             )))
-            pub const CONNECTION_IR_HASH: u64 = $(format!("{:#018x}", connections::connection_ir_hash(&ctx.hashed)));
+            pub const CONNECTION_IR_HASH: u64 = $(format!("{:#018x}", connections::connection_ir_hash(&req.schemas)));
         }
         tokens.line();
     }

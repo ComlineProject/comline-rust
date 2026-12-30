@@ -75,7 +75,7 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
     };
 
     let methods = render_methods(fcx, protocol, Reach::Lockstep);
-    let (format, format_name) = protocol.format(fcx)?;
+    let (format, format_name) = protocol.format(fcx);
 
     Ok(quote! {
         $(&protocol.unverified)

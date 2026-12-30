@@ -56,3 +56,10 @@ fn every_fixture_is_benched() {
     generated.dedup();
     assert_eq!(benched, generated);
 }
+
+/// Which wire entries to use, and what one does, come from `comline_codegen`:
+/// a declared entry is used the way an official one is.
+#[test]
+fn no_official_wire_entry_is_named() {
+    comline_conformance::wire_names::assert_unnamed(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/genco"));
+}

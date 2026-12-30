@@ -174,7 +174,7 @@ source = "git+https://github.com/ComlineProject/specification?rev=a9f9485169d90e
 [[package]]
 name = "comline-codegen"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/generation?rev=ed61e267dec2de72c9abfd13f31a9251cc659a36#ed61e267dec2de72c9abfd13f31a9251cc659a36"
+source = "git+https://github.com/ComlineProject/generation?rev=4bc0298b59c371e19821cbe8f8e57d58334247c3#4bc0298b59c371e19821cbe8f8e57d58334247c3"
 dependencies = [
  "blake3",
  "comline-core",
@@ -205,7 +205,7 @@ dependencies = [
 [[package]]
 name = "comline-conformance"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/generation?rev=ed61e267dec2de72c9abfd13f31a9251cc659a36#ed61e267dec2de72c9abfd13f31a9251cc659a36"
+source = "git+https://github.com/ComlineProject/generation?rev=4bc0298b59c371e19821cbe8f8e57d58334247c3#4bc0298b59c371e19821cbe8f8e57d58334247c3"
 dependencies = [
  "comline-codegen",
  "comline-core",
@@ -216,7 +216,7 @@ dependencies = [
 [[package]]
 name = "comline-core"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/core?rev=17fd6237f08f20ae691b93a1ab23572b416b90e9#17fd6237f08f20ae691b93a1ab23572b416b90e9"
+source = "git+https://github.com/ComlineProject/core?rev=f4b67fe108708c1d91d2ea0c41b540f38c684cd2#f4b67fe108708c1d91d2ea0c41b540f38c684cd2"
 dependencies = [
  "ariadne",
  "blake3",
@@ -240,12 +240,12 @@ dependencies = [
 [[package]]
 name = "comline-core-stdlib"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/core?rev=17fd6237f08f20ae691b93a1ab23572b416b90e9#17fd6237f08f20ae691b93a1ab23572b416b90e9"
+source = "git+https://github.com/ComlineProject/core?rev=f4b67fe108708c1d91d2ea0c41b540f38c684cd2#f4b67fe108708c1d91d2ea0c41b540f38c684cd2"
 
 [[package]]
 name = "comline-ir-formats"
 version = "0.0.0"
-source = "git+https://github.com/ComlineProject/core?rev=17fd6237f08f20ae691b93a1ab23572b416b90e9#17fd6237f08f20ae691b93a1ab23572b416b90e9"
+source = "git+https://github.com/ComlineProject/core?rev=f4b67fe108708c1d91d2ea0c41b540f38c684cd2#f4b67fe108708c1d91d2ea0c41b540f38c684cd2"
 dependencies = [
  "ciborium",
  "serde",
@@ -255,7 +255,7 @@ dependencies = [
 [[package]]
 name = "comline-runtime"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/runtime?rev=4eac712f0c3695380c7c1e0d55236c5805849560#4eac712f0c3695380c7c1e0d55236c5805849560"
+source = "git+https://github.com/ComlineProject/runtime?rev=ec58d7371d8fa10656a44e220bca771f36af7143#ec58d7371d8fa10656a44e220bca771f36af7143"
 dependencies = [
  "bytemuck",
  "comline-trace-host",
@@ -269,7 +269,7 @@ dependencies = [
 [[package]]
 name = "comline-trace-host"
 version = "0.1.0"
-source = "git+https://github.com/ComlineProject/runtime?rev=4eac712f0c3695380c7c1e0d55236c5805849560#4eac712f0c3695380c7c1e0d55236c5805849560"
+source = "git+https://github.com/ComlineProject/runtime?rev=ec58d7371d8fa10656a44e220bca771f36af7143#ec58d7371d8fa10656a44e220bca771f36af7143"
 dependencies = [
  "rustix",
 ]

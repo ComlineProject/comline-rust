@@ -8,7 +8,8 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// The first with `ConnectionOptions` (runtime#139), which async `accept` /
 /// `connect` take. It also has `comline.call@3` and `comline.handshake@2`,
 /// core's defaults, and `handshake::per_protocol`, which per-protocol
-/// connections build their handshake through (runtime#138).
+/// connections build their handshake through (runtime#138), saying what each
+/// wire number stands for (#260).
 ///
 /// This one has `RuntimeError` saying why: `Transport { cause, op }`
 /// (runtime#172), `Handshake { cause }` (#173), `Encode { cause }` and
@@ -26,7 +27,7 @@ pub const RUNTIME_GIT: &str = "https://github.com/ComlineProject/runtime";
 /// `DefaultObserver` (#254), which generated types name as their default: in
 /// debug builds it records when `COMLINE_TRACE` asks for it, and in release
 /// builds it does nothing.
-pub const RUNTIME_REV: &str = "4eac712f0c3695380c7c1e0d55236c5805849560";
+pub const RUNTIME_REV: &str = "ec58d7371d8fa10656a44e220bca771f36af7143";
 
 
 /// `comline_std` — std's own pre-generated bindings, referenced instead of
@@ -36,5 +37,5 @@ pub const RUNTIME_REV: &str = "4eac712f0c3695380c7c1e0d55236c5805849560";
 pub const STD_GIT: &str = "https://github.com/ComlineProject/comline-rust";
 
 //
-pub const STD_REV: &str = "9a6485fead8f3a49cff846887409c6bc86aac69b";
+pub const STD_REV: &str = "898d1a75828ac537aad2446dd416f8b3b33bcdeb";
 
