@@ -16,7 +16,7 @@
 //! the frame limit.
 
 //
-use super::{entry_const, runtime_error, services::Side, Package, Shape};
+use super::{capitalized, entry_const, runtime_error, services::Side, Package, Shape};
 use crate::genco::schema::render_docs;
 
 //
@@ -66,11 +66,12 @@ pub fn render(package: &Package, shape: &Shape) -> rust::Tokens {
     };
 
     quote! {
-        $(render_docs(Some(
-            "The package's connection over `transport`, not open yet. Give it an\n\
+        $(render_docs(Some(&format!(
+            "{} over `transport`, not open yet. Give it an\n\
              observer with `.observer(..)`, then open it with [`accept_on`],\n\
-             [`serve_on`] or [`connect_on`]."
-        )))
+             [`serve_on`] or [`connect_on`].",
+            capitalized(&package.said())
+        ))))
         pub fn builder<T: $(shape.transport())>(transport: T) -> ConnectionBuilder<T> {
             $(shape.conn())::builder(transport, $(shape.format_path())::default(), $(shape.envelope.path()))
         }

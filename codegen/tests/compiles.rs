@@ -360,6 +360,7 @@ fn build_generated_crate(label: &str, schemas: &[(String, Vec<FrozenUnit>)], ext
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     check_generated_crate(label, &req, None);
 }
@@ -462,6 +463,7 @@ fn a_generated_crate_using_a_dependencys_protocol_builds() {
             dependencies,
             provenance: Default::default(),
             linked: Default::default(),
+            connection_sets: vec![],
         };
         if comline_codegen::facts::needed_in(&req) {
             req.facts = Some(comline_conformance::facts_for(&own, "comline.packed@1"));
@@ -496,6 +498,7 @@ fn a_generated_crate_linking_its_dependencys_crate_builds() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
 
     // The dependency as its own package generates it: its schemas at its
@@ -739,6 +742,7 @@ fn generated_validators_run() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     check_generated_crate("validators", &req, Some(VALIDATED_BEHAVIOUR));
 }
@@ -1053,6 +1057,7 @@ fn generated_connection_protocols_call_both_ways() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     let files = generate_rust(&req).unwrap();
     let link = &files
@@ -1196,6 +1201,7 @@ fn generated_jsonrpc_connection_protocols_call_both_ways() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     let files = generate_rust(&req).unwrap();
     let link = &files
@@ -1273,6 +1279,7 @@ fn bare_jsonrpc_names_that_would_clash_on_a_connection_are_refused() {
             dependencies: vec![],
             provenance: Default::default(),
             linked: Default::default(),
+            connection_sets: vec![],
         };
         generate_rust(&req).map(|_| ())
     };
@@ -1316,6 +1323,7 @@ fn generated_async_connection_protocols_call_both_ways() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     let files = generate_rust(&req).unwrap();
     let manifest = &files
@@ -1472,6 +1480,7 @@ fn game_request(schemas: &[(String, Vec<FrozenUnit>)], async_api: bool) -> Gener
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     }
 }
 
@@ -1845,6 +1854,7 @@ fn keyword_names_build_and_keep_their_wire_names() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     check_generated_crate("keywords", &req, Some(KEYWORDS_BEHAVIOUR));
 }
@@ -1895,6 +1905,7 @@ fn a_third_party_envelope_and_format_build() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     build_against_acme_stub(
         "acme",
@@ -1947,6 +1958,7 @@ fn a_declared_format_and_connection_envelope_carry_the_calls() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     build_against_acme_stub("framed", &req, FRAMED_STUB, Some(FRAMED_BEHAVIOUR));
 }
@@ -2208,6 +2220,7 @@ fn a_third_party_handshake_runs() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     let files = generate_rust(&req).unwrap();
     let file = |end: &str| {
@@ -2288,6 +2301,7 @@ fn a_third_party_handshake_runs_on_an_async_connection() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     let stub = format!("{HELLO_STUB}{HELLO_ASYNC_STUB}");
     build_against_acme_stub("hello-async", &req, &stub, Some(HELLO_ASYNC_BEHAVIOUR));
@@ -2531,6 +2545,7 @@ fn schema_names_the_generated_code_also_uses_build_async() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     check_generated_crate("collisions-async", &req, None);
 }
@@ -2595,6 +2610,7 @@ fn generated_bounds_are_checked_while_decoding_and_encoding() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     check_generated_crate("bounds", &req, Some(BOUNDED_BEHAVIOUR));
 }
@@ -2794,6 +2810,7 @@ fn byte_arrays_are_encoded_as_serde_encodes_them() {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     };
     check_generated_crate("byte-arrays", &req, Some(BYTE_ARRAYS_BEHAVIOUR));
 }
@@ -2999,6 +3016,7 @@ fn chat_facts(
     PackageFacts {
         id: Some(id.into()),
         version: version.into(),
+        connection_sets: vec![],
         protocols: vec![ProtocolFacts {
             path: "chat::Chat".into(),
             namespace: "chat".into(),
@@ -3069,6 +3087,7 @@ fn chat_request(
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     }
 }
 
@@ -3983,3 +4002,271 @@ async fn a_protocol_the_peer_refused_is_skipped_not_an_error() {
     let _ = server.await.unwrap();
 }
 "##;
+
+// ── a connection per set (comline-rust#142) ─────────────────────────────────
+
+/// `connection_sets` or `connection_sets_own_wire`: `Chat` in the sets `admin`
+/// and `public`, `Admin` and `Alerts` in `admin`, `Events` in `public`.
+fn sets_request(fixture: &str, async_api: bool) -> GenerateRequest {
+    // Its second application is a sibling here, as in `subset_request`.
+    let mut fx = corpus_fixture(fixture);
+    for (namespace, _) in &mut fx.schemas {
+        if namespace == "conformance/admin" {
+            *namespace = "admin".into();
+        }
+    }
+    for member in fx.connection_sets.iter_mut().flat_map(|set| &mut set.members) {
+        if member.namespace == "conformance::admin" {
+            member.namespace = "admin".into();
+        }
+    }
+    let mut req = common::request(&fx, Mode::Lib, async_api);
+    req.package.name = "setstest".into();
+    req
+}
+
+/// Each set has a module with a `serve` and a `connect` of its own, and a
+/// protocol in two is served on both, each on its own format.
+#[test]
+fn each_connection_set_has_a_connection_of_its_own() {
+    let behaviour = SETS_IMPLS.to_string() + SETS_BEHAVIOUR;
+    check_generated_crate("sets", &sets_request("connection_sets_own_wire", false), Some(&behaviour));
+}
+
+/// Two sets on one wire: a client of one reaching the other's endpoint keeps
+/// what the two share.
+#[test]
+fn a_client_of_one_set_keeps_what_another_shares() {
+    let behaviour = SETS_IMPLS.to_string() + SETS_SHARED_BEHAVIOUR;
+    check_generated_crate("sets-shared", &sets_request("connection_sets", false), Some(&behaviour));
+}
+
+const SETS_IMPLS: &str = r##"
+#![allow(unused_imports)]
+use std::thread;
+
+use comline_runtime::contract::{Fault, Peer, Reason, RuntimeError, UnavailableCause};
+use comline_runtime::transport::duplex;
+use setstest::admin::{Admin, AdminSender, Alerts, AlertsSender};
+use setstest::conformance::{Chat, ChatSendError, ChatSender, Events, EventsSender, EventsShownError};
+use setstest::{admin_connection, public_connection};
+
+struct ChatImpl;
+impl Chat for ChatImpl {
+    fn send(&self, _peer: &mut impl Peer, n: u32) -> Result<u32, Fault<ChatSendError>> {
+        Ok(n + 1)
+    }
+    fn leave(&self, _peer: &mut impl Peer) {}
+}
+
+struct AdminImpl;
+impl Admin for AdminImpl {
+    fn kick(&self, _peer: &mut impl Peer, _user: u32) {}
+    fn ban(&self, _peer: &mut impl Peer, _user: u32) {}
+}
+
+struct EventsImpl;
+impl Events for EventsImpl {
+    fn shown(&self, _peer: &mut impl Peer, n: u32) -> Result<bool, Fault<EventsShownError>> {
+        Ok(n > 0)
+    }
+}
+
+struct AlertsImpl;
+impl Alerts for AlertsImpl {
+    fn raised(&self, _peer: &mut impl Peer, _code: u32) {}
+}
+"##;
+
+const SETS_BEHAVIOUR: &str = r##"
+/// What a format is, told apart by its type.
+fn is<T: 'static, U: 'static>() -> bool {
+    std::any::TypeId::of::<T>() == std::any::TypeId::of::<U>()
+}
+
+#[test]
+fn each_set_is_served_on_its_own_wire() {
+    assert!(is::<admin_connection::Format, comline_runtime::format::Json>());
+    assert!(is::<public_connection::Format, comline_runtime::format::Packed>());
+
+    let (a, b) = duplex();
+    let admin = thread::spawn(move || {
+        admin_connection::serve(b, admin_connection::Services { chat: ChatImpl, admin: AdminImpl })
+    });
+    let mut conn = admin_connection::connect(a, admin_connection::ClientServices { alerts: AlertsImpl }).unwrap();
+    assert_eq!(ChatSender::new(&mut conn).send(4).unwrap(), 5);
+    AdminSender::new(&mut conn).kick(1).unwrap();
+    drop(conn);
+    let _ = admin.join().unwrap();
+
+    let (a, b) = duplex();
+    let public = thread::spawn(move || {
+        let mut conn = public_connection::accept(b, public_connection::Services { chat: ChatImpl }).unwrap();
+        assert!(EventsSender::new(&mut conn).shown(1).unwrap());
+        conn.serve()
+    });
+    let mut conn = public_connection::connect(a, public_connection::ClientServices { events: EventsImpl }).unwrap();
+    // The server's own call is answered while this one waits for its reply.
+    assert_eq!(ChatSender::new(&mut conn).send(4).unwrap(), 5);
+    drop(conn);
+    let _ = public.join().unwrap();
+}
+
+/// A one-way call that nothing would answer, on the connection of a set its
+/// protocol isn't in: it's never sent.
+#[test]
+fn a_call_on_another_sets_connection_isnt_made() {
+    let (a, b) = duplex();
+    let server = thread::spawn(move || public_connection::serve(b, public_connection::Services { chat: ChatImpl }));
+    let mut conn = public_connection::connect(a, public_connection::ClientServices::new()).unwrap();
+    let err = AdminSender::new(&mut conn).kick(1).unwrap_err();
+    assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::NotListed });
+    assert_eq!(ChatSender::new(&mut conn).send(4).unwrap(), 5);
+    drop(conn);
+    let _ = server.join().unwrap();
+}
+
+/// Two wires are two connections: the handshake says so, before any call.
+#[test]
+fn a_client_on_another_wire_is_refused() {
+    let (a, b) = duplex();
+    let server = thread::spawn(move || {
+        public_connection::accept(b, public_connection::Services { chat: ChatImpl }).map(|_| ())
+    });
+    let client = admin_connection::connect(a, admin_connection::ClientServices { alerts: AlertsImpl }).map(|_| ());
+    assert!(client.is_err());
+    assert!(server.join().unwrap().is_err());
+}
+"##;
+
+const SETS_SHARED_BEHAVIOUR: &str = r##"
+#[test]
+fn a_client_of_admin_on_the_public_endpoint_has_the_shared_protocol() {
+    let (a, b) = duplex();
+    let server = thread::spawn(move || public_connection::serve(b, public_connection::Services { chat: ChatImpl }));
+    let mut conn = admin_connection::connect(a, admin_connection::ClientServices { alerts: AlertsImpl }).unwrap();
+    assert_eq!(ChatSender::new(&mut conn).send(4).unwrap(), 5);
+    let err = AdminSender::new(&mut conn).kick(1).unwrap_err();
+    assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::Refused(Reason::UnknownProtocol) });
+    drop(conn);
+    let _ = server.join().unwrap();
+}
+"##;
+
+/// [`SETS_BEHAVIOUR`], async.
+#[test]
+fn each_async_connection_set_has_a_connection_of_its_own() {
+    check_generated_crate("async-sets", &sets_request("connection_sets_own_wire", true), Some(ASYNC_SETS_BEHAVIOUR));
+}
+
+const ASYNC_SETS_BEHAVIOUR: &str = r##"
+use comline_runtime::connection::AsyncPeer;
+use comline_runtime::contract::{Fault, RuntimeError, UnavailableCause};
+use comline_runtime::transport::async_duplex;
+use setstest::admin::{Admin, AdminAsyncSender};
+use setstest::conformance::{Chat, ChatAsyncSender, ChatSendError};
+use setstest::{admin_connection, public_connection};
+
+struct ChatImpl;
+impl Chat for ChatImpl {
+    async fn send(&self, _peer: &impl AsyncPeer, n: u32) -> Result<u32, Fault<ChatSendError>> {
+        Ok(n + 1)
+    }
+    async fn leave(&self, _peer: &impl AsyncPeer) {}
+}
+
+struct AdminImpl;
+impl Admin for AdminImpl {
+    async fn kick(&self, _peer: &impl AsyncPeer, _user: u32) {}
+    async fn ban(&self, _peer: &impl AsyncPeer, _user: u32) {}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn each_set_is_served_on_its_own_connection() {
+    let (a, b) = async_duplex();
+    let services = admin_connection::Services { chat: ChatImpl, admin: AdminImpl };
+    tokio::spawn(admin_connection::serve(b, services, Default::default()));
+    let conn = admin_connection::connect(a, admin_connection::ClientServices::new(), Default::default()).await.unwrap();
+    let handle = conn.handle();
+    tokio::spawn(conn.run());
+    assert_eq!(ChatAsyncSender::new(&handle).send(4).await.unwrap(), 5);
+    AdminAsyncSender::new(&handle).kick(1).unwrap();
+
+    let (a, b) = async_duplex();
+    tokio::spawn(public_connection::serve(b, public_connection::Services { chat: ChatImpl }, Default::default()));
+    let conn = public_connection::connect(a, public_connection::ClientServices::new(), Default::default()).await.unwrap();
+    let handle = conn.handle();
+    tokio::spawn(conn.run());
+    assert_eq!(ChatAsyncSender::new(&handle).send(4).await.unwrap(), 5);
+    let err = AdminAsyncSender::new(&handle).kick(1).unwrap_err();
+    assert_eq!(err, RuntimeError::Unavailable { cause: UnavailableCause::NotListed });
+}
+"##;
+
+/// A protocol on no connection stays beside the sets', on the package's own
+/// format, and the crate's page names each set's module and that protocol.
+/// Nothing warns, in the code or in its docs.
+#[test]
+fn a_crate_with_connection_sets_documents_them() {
+    let shared = std::env::temp_dir().join(format!("comline-rust-sets-docs-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&shared);
+    let target = shared.join("target");
+    for (label, async_api) in [("sync", false), ("async", true)] {
+        let mut req = sets_request("connection_sets_own_wire", async_api);
+        req.schemas[0].1.push(legacy_schema("Lonely", Some("comline.call@1")).pop().unwrap());
+        // What `Chat` runs on is its sets' to say, whatever the package's
+        // default is: it's no lockstep protocol.
+        for unit in &mut req.schemas[0].1 {
+            let FrozenUnit::Protocol(protocol) = unit else { continue };
+            if protocol.name == "Chat" {
+                protocol.parameters.retain(|p| !matches!(p, FrozenUnit::Property { name, .. } if name == "envelope"));
+                protocol.parameters.push(FrozenUnit::Property {
+                    name: "envelope".into(),
+                    value: ConfigValue::Str("comline.call@1".into()),
+                });
+            }
+        }
+        let dir = write_generated_crate(&shared, label, &req);
+        build_and_document(&dir, &target);
+
+        let root = fs::read_to_string(dir.join("src/lib.rs")).unwrap();
+        for said in [
+            "//! - [`admin_connection`]: `conformance::Chat`, `admin::Admin`, `admin::Alerts`.",
+            "//! - [`public_connection`]: `conformance::Chat`, `conformance::Events`.",
+            "//! - `conformance::Lonely`: implement the trait",
+            "pub mod admin_connection;",
+        ] {
+            assert!(root.contains(said), "{said}\n{root}");
+        }
+        assert!(!root.contains("`conformance::Chat`: implement"), "{root}");
+        assert!(!root.contains("pub fn serve"), "there's no connection of the whole package\n{root}");
+        let schema = fs::read_to_string(dir.join("src/conformance.rs")).unwrap();
+        assert!(schema.contains("pub type Format = comline_runtime::format::Packed;"), "{schema}");
+    }
+    let _ = fs::remove_dir_all(&shared);
+}
+
+/// Core refuses the name when a package is compiled; a request built by hand
+/// is refused here, in both modes.
+#[test]
+fn a_schema_named_like_a_sets_module_is_refused() {
+    for mode in [Mode::Lib, Mode::Code] {
+        let mut req = sets_request("connection_sets", false);
+        req.mode = mode;
+        req.schemas.push(("admin_connection".into(), vec![]));
+        let error = generate_rust(&req).unwrap_err().to_string();
+        assert!(error.contains("connection set `admin`"), "{error}");
+    }
+}
+
+/// Core lets each member of a set state its handshake's policies, and a
+/// connection runs one handshake: a set whose members differ is refused rather
+/// than generated without its module.
+#[test]
+fn a_set_whose_protocols_disagree_is_refused() {
+    let mut req = sets_request("connection_sets", false);
+    let admin = req.connection_sets.iter_mut().find(|set| set.name == "admin").unwrap();
+    admin.members[0].handshake.params.insert("functions".into(), "strict".into());
+    let error = generate_rust(&req).unwrap_err().to_string();
+    assert!(error.contains("different parameters"), "{error}");
+}

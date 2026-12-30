@@ -58,6 +58,7 @@ fn request(fx: &Fixture, version: &str) -> GenerateRequest {
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     }
 }
 

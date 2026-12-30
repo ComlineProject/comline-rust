@@ -92,6 +92,7 @@ pub const SUPPORT: SupportTable = &[
     (Feature::FormatMsgPack, Support::supported()),
     (Feature::Bounds, Support::supported()),
     (Feature::Chars, Support::supported()),
+    (Feature::ConnectionSets, Support::supported()),
 ];
 
 /// The documentation pages this generator points users at, by topic.

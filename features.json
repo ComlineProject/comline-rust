@@ -44,6 +44,15 @@
           ],
           "state": "supported"
         },
+        "connection-sets": {
+          "failing": [],
+          "level": "compiles",
+          "proven_by": [
+            "connection_sets",
+            "connection_sets_own_wire"
+          ],
+          "state": "supported"
+        },
         "connections": {
           "failing": [],
           "level": "compiles",
@@ -64,7 +73,9 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "connections_subset"
+            "connections_subset",
+            "connection_sets",
+            "connection_sets_own_wire"
           ],
           "state": "supported"
         },
@@ -97,7 +108,9 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "connections_subset"
+            "connections_subset",
+            "connection_sets",
+            "connection_sets_own_wire"
           ],
           "state": "supported"
         },
@@ -143,7 +156,8 @@
           "failing": [],
           "level": "compiles",
           "proven_by": [
-            "format_json"
+            "format_json",
+            "connection_sets_own_wire"
           ],
           "state": "supported"
         },
@@ -173,7 +187,9 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "connections_subset"
+            "connections_subset",
+            "connection_sets",
+            "connection_sets_own_wire"
           ],
           "state": "supported"
         },
@@ -186,7 +202,9 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "connections_subset"
+            "connections_subset",
+            "connection_sets",
+            "connection_sets_own_wire"
           ],
           "state": "supported"
         },
@@ -256,7 +274,9 @@
             "nested_protocol",
             "connections_subset",
             "dependency_imports",
-            "linked_dependency"
+            "linked_dependency",
+            "connection_sets",
+            "connection_sets_own_wire"
           ],
           "state": "supported"
         },
@@ -298,7 +318,9 @@
             "dependency_protocol",
             "dependency_and_own_protocols",
             "nested_protocol",
-            "connections_subset"
+            "connections_subset",
+            "connection_sets",
+            "connection_sets_own_wire"
           ],
           "state": "supported"
         },

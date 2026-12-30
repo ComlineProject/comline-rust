@@ -33,7 +33,7 @@ pub fn run(req: &GenerateRequest) -> Result<()> {
     // every schema the crate emits before any is rendered.
     let emitted = linking::split(req).emitted;
     for (namespace, units) in emitted.iter() {
-        collisions::check(namespace, units, derived_names(req, units))?;
+        collisions::check(namespace, units, derived_names(req, namespace, units))?;
     }
 
     // An import that names no schema in the request would be written as a
