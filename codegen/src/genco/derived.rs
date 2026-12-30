@@ -12,7 +12,7 @@
 use comline_codegen::collisions::Derived;
 use comline_codegen::naming::{pascal, screaming_snake};
 use comline_codegen::validation::ValidateOnDecode;
-use comline_codegen::{connections, GenerateRequest, Mode};
+use comline_codegen::{connections, sets, GenerateRequest, Mode};
 use comline_core::schema::ir::frozen::types::TypeRef;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
 use comline_core::schema::ir::frozen::unit_items;
@@ -20,9 +20,10 @@ use comline_core::wire::WireKind;
 
 
 
-/// Every name the file of `units` derives, and what it derives it from.
+/// Every name the file of the schema `namespace`, made of `units`, derives, and
+/// what it derives it from.
 /// Only once `checks` has vouched for every encoding the package uses.
-pub fn derived_names(req: &GenerateRequest, units: &[FrozenUnit]) -> Vec<Derived> {
+pub fn derived_names(req: &GenerateRequest, namespace: &str, units: &[FrozenUnit]) -> Vec<Derived> {
     let mut derived = Vec::new();
     let mut any_protocol = false;
     let mut any_connection = false;
@@ -61,12 +62,17 @@ pub fn derived_names(req: &GenerateRequest, units: &[FrozenUnit]) -> Vec<Derived
         any_bounded = true;
         any_protocol = true;
 
-        let connection = connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters);
-        any_connection |= connection;
+        // One in a connection set is on its set's wire, which the set's module
+        // names and this file doesn't.
+        let in_a_set = req.connection_sets.iter().any(|set| sets::member(set, namespace, proto).is_some());
+        let connection =
+            in_a_set || connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters);
+        any_connection |= connection && !in_a_set;
         // An envelope that writes no grammar of its own carries what the
         // package's `Format` encodes.
         let envelope = connections::envelope_name(parameters);
-        any_formatted |= comline_codegen::wire::grammar(&req.wire, WireKind::Envelope, &envelope).is_none();
+        any_formatted |=
+            !in_a_set && comline_codegen::wire::grammar(&req.wire, WireKind::Envelope, &envelope).is_none();
 
         derived.push(Derived::new(format!("{proto}Error"), format!("protocol `{proto}`'s error union")));
         // An async protocol's dispatcher and sender say so in their names.

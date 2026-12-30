@@ -131,6 +131,9 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
     }
     tokens.line();
 
+    // One in a connection set takes its connection's hash and format from the
+    // set's module.
+    let protocols: Vec<_> = protocols.into_iter().filter(|p| !ctx.in_a_set(fcx.namespace, &p.name)).collect();
     let has_connection = protocols
         .iter()
         .any(|p| connections::on_connection_among(&req.schemas, req.packages(), &req.wire, &p.parameters));
@@ -142,7 +145,7 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
         needs_format |= ctx.opening(&protocol.parameters)?.grammar.is_none();
     }
 
-    if ctx.package.is_some() {
+    if let Some(package) = ctx.package() {
         // The package module defines these once, and this file refers to
         // them: what it says for the connection and for the format is the
         // same in every file. Kept `pub` here, so what named
@@ -153,8 +156,8 @@ fn render_file_items(fcx: &FileContext) -> Result<rust::Tokens> {
             .collect();
         let path = match shared.as_slice() {
             [] => return Ok(tokens),
-            [name] => format!("{}::{name}", ctx.package_path),
-            _ => format!("{}::{{{}}}", ctx.package_path, shared.join(", ")),
+            [name] => format!("{}::{name}", package.path),
+            _ => format!("{}::{{{}}}", package.path, shared.join(", ")),
         };
         quote_in! { tokens =>
             #[doc(hidden)]

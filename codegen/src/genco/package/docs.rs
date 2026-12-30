@@ -23,9 +23,13 @@ pub fn render(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens {
     let connection = &package.connection;
     let (server, client) = (&package.server, &package.client);
 
+    let share = match package.set {
+        Some(set) => format!("The protocols of the connection set `{set}` share one connection"),
+        None => "The package's protocols share one connection".to_string(),
+    };
     let mut docs: Vec<String> = vec![
         format!(
-            "The package's protocols share one connection: `{}` envelope, the `{}` handshake. To use it:",
+            "{share}: `{}` envelope, the `{}` handshake. To use it:",
             connection.envelope, connection.handshake
         ),
         String::new(),
@@ -136,30 +140,48 @@ pub fn render(ctx: &Context, package: &Package, shape: &Shape) -> rust::Tokens {
         ));
     }
 
-    let lockstep = lockstep_lines(ctx);
+    // Those are the package's: the crate root says them beside its sets.
+    let lockstep = if package.set.is_none() { lockstep_lines(ctx) } else { Vec::new() };
     if !lockstep.is_empty() {
         docs.push(String::new());
         docs.extend(lockstep);
     }
     docs.push(String::new());
-    docs.push(
+    docs.push(format!(
         "[`Connection<T>`](Connection) names the connection over a transport `T`, written `Connection<Tcp>`; \
-         [`Format`] is the package's wire format."
-            .into(),
-    );
+         [`Format`] is {} wire format.",
+        if package.set.is_some() { "its" } else { "the package's" }
+    ));
 
     render_inner_docs(&docs)
 }
 
 
-/// What the crate root says to use when the package has no connection of
-/// its own: the lockstep protocols it does have, why its protocols don't
-/// share a connection, or that it declares none.
+/// What the crate root says to use when the package has no one connection:
+/// each connection set's module, the lockstep protocols it does have, why its
+/// protocols don't share a connection, or that it declares none.
 pub fn render_no_connection_docs(ctx: &Context) -> rust::Tokens {
     let req = ctx.req;
     let mut docs: Vec<String> = Vec::new();
 
-    if let Err(disagreement) = connections::package_connection_among(&req.schemas, req.packages(), &req.wire) {
+    if !ctx.connections.is_empty() {
+        docs.push(
+            "The package's protocols are in connection sets, each with a connection of its own: serve and dial one with \
+             its module's `serve` and `connect`."
+                .into(),
+        );
+        docs.push(String::new());
+        for package in &ctx.connections {
+            let mut protocols: Vec<String> = Vec::new();
+            for p in package.server.iter().chain(&package.client) {
+                let path = format!("`{}`", display_path(&p.namespace, &p.name));
+                if !protocols.contains(&path) {
+                    protocols.push(path);
+                }
+            }
+            docs.push(format!("- [`{}`]: {}.", package.module().unwrap_or_default(), protocols.join(", ")));
+        }
+    } else if let Err(disagreement) = connections::package_connection_among(&req.schemas, req.packages(), &req.wire) {
         docs.push(format!(
             "The package's protocols don't share one connection, so it has no `serve` or `connect` of its own: {}.",
             disagreement.reason
@@ -207,7 +229,7 @@ fn lockstep_lines(ctx: &Context) -> Vec<String> {
         }
         for unit in units {
             let FrozenUnit::Protocol(unit_items::Protocol { name, parameters, functions, .. }) = unit else { continue };
-            if connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters) {
+            if ctx.in_a_set(namespace, name) || connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters) {
                 continue;
             }
 

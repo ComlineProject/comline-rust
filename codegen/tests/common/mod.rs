@@ -54,9 +54,10 @@ pub fn request(fx: &Fixture, mode: Mode, async_api: bool) -> GenerateRequest {
         dependencies,
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: fx.connection_sets.clone(),
     };
     if facts::needed_in(&req) {
-        req.facts = Some(comline_conformance::facts_for(&own, &wire_format));
+        req.facts = Some(comline_conformance::facts_with_sets(&own, &wire_format, &fx.connection_sets));
     }
     req
 }

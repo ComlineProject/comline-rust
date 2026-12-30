@@ -19,12 +19,12 @@ use eyre::Result;
 
 
 
-/// Loose files: one `<namespace>.rs` per schema, and the package module's own.
+/// Loose files: one `<namespace>.rs` per schema, and each package module's own.
 ///
 /// No manifest to add a dependency to on the caller's behalf here (unlike
 /// `lib` mode's `Cargo.toml`): a file that needs one says so at its top.
 pub fn code(
-    ctx: &Context, schemas: Vec<Rendered>, package: Option<RenderedPackage>
+    ctx: &Context, schemas: Vec<Rendered>, connections: Vec<RenderedPackage>
 ) -> Result<Vec<GeneratedFile>> {
     let header = header(ctx);
     let mut files = Vec::new();
@@ -39,12 +39,11 @@ pub fn code(
 
     // Loose files have no crate root to put it in: it gets a file of its
     // own, which `Context` made sure no schema is named like.
-    if let Some(package) = package {
+    for connection in connections {
+        let module = connection.module.as_deref().unwrap_or(PACKAGE_MODULE);
         files.push(GeneratedFile {
-            path: PathBuf::from(format!("{PACKAGE_MODULE}.rs")),
-            contents: format!(
-                "{header}{}\n{}", package.docs.to_file_string()?, package.body.to_file_string()?
-            ),
+            path: PathBuf::from(format!("{module}.rs")),
+            contents: module_file(&header, &connection)?,
         });
     }
 
@@ -54,7 +53,7 @@ pub fn code(
 
 /// A buildable crate: `Cargo.toml`, `src/lib.rs` and the `src/` tree.
 pub fn lib(
-    ctx: &Context, schemas: Vec<Rendered>, package: Option<RenderedPackage>
+    ctx: &Context, schemas: Vec<Rendered>, connections: Vec<RenderedPackage>
 ) -> Result<Vec<GeneratedFile>> {
     let tree = NamespaceTree::build(&ctx.emitted, &RustLayout)?;
     let header = header(ctx);
@@ -68,12 +67,19 @@ pub fn lib(
         sources.insert(namespace, with_header(&header, &tokens.to_file_string()?));
     }
 
-    // The package's `Services` and `serve`, at the crate root.
-    let (docs, body) = match package {
-        Some(package) => {
-            needs.merge(&package.needs);
-            (package.docs.to_file_string()?, Some(package.body.to_file_string()?))
-        },
+    // The package's `Services` and `serve`, at the crate root; a connection
+    // set's in a module of its own.
+    let mut at_root = None;
+    let mut modules = Vec::new();
+    for connection in connections {
+        needs.merge(&connection.needs);
+        match &connection.module {
+            Some(module) => modules.push((module.clone(), module_file(&header, &connection)?)),
+            None => at_root = Some((connection.docs.to_file_string()?, connection.body.to_file_string()?)),
+        }
+    }
+    let (docs, body) = match at_root {
+        Some((docs, body)) => (docs, Some(body)),
         None => (package::render_no_connection_docs(ctx).to_file_string()?, None),
     };
 
@@ -108,6 +114,10 @@ pub fn lib(
     // The docs apart from the crate's first item by a blank line.
     root.contents = with_crate_docs(&root.contents, &format!("{docs}\n"));
     
+    for (module, _) in &modules {
+        root.contents.push_str(&format!("pub mod {module};\n"));
+    }
+
     if let Some(body) = body {
         root.contents.push('\n');
         root.contents.push_str(&body);
@@ -122,7 +132,18 @@ pub fn lib(
         crate::GENERATOR.fingerprint(ctx.req).hex()
     ));
 
+    files.extend(modules.into_iter().map(|(module, contents)| GeneratedFile {
+        path: PathBuf::from(format!("src/{module}.rs")),
+        contents,
+    }));
+
     Ok(files)
+}
+
+
+/// A package module in a file of its own: its docs at the top, then its items.
+fn module_file(header: &str, connection: &RenderedPackage) -> Result<String> {
+    Ok(format!("{header}{}\n{}", connection.docs.to_file_string()?, connection.body.to_file_string()?))
 }
 
 

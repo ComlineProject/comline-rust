@@ -22,7 +22,7 @@ pub mod functions;
 pub mod items;
 
 //
-use crate::genco::{context::FileContext, encodings::Encoding, schema::render_docs};
+use crate::genco::{context::FileContext, encodings::Encoding, package::Package, schema::render_docs};
 use crate::ident::ident;
 use functions::Function;
 
@@ -83,8 +83,15 @@ pub struct Protocol<'c, 'r> {
 impl<'c, 'r> Protocol<'c, 'r> {
     pub fn of(fcx: &FileContext<'c, 'r>, item: &'c unit_items::Protocol) -> Result<Self> {
         let ctx = fcx.ctx;
-        let req = ctx.req;
-        let parameters = &item.parameters;
+        // Every connection it's on: the package's, or its sets'. In sets it
+        // runs on their wire, not the package's, and what's generated for it
+        // here is the same for each: its calls carry the numbers it has in the
+        // package, whichever connection they're on.
+        let on: Vec<&Package> = ctx.connections.iter().filter(|c| c.covers(fcx.namespace, &item.name)).collect();
+        let in_set = on.iter().find(|c| c.set.is_some());
+        let (req, parameters) = in_set
+            .and_then(|c| Some((&*c.request, &c.protocol(fcx.namespace, &item.name)?.parameters)))
+            .unwrap_or((ctx.req, &item.parameters));
 
         let connection = connections::on_connection_among(&req.schemas, req.packages(), &req.wire, parameters);
         let opening = ctx.opening(parameters)?;
@@ -105,9 +112,7 @@ impl<'c, 'r> Protocol<'c, 'r> {
             .map(|i| addressing.as_ref().and_then(|a| a.checks.as_ref()).map(|checks| checks[i]))
             .collect();
 
-        let covered = connection && ctx.package.as_ref().is_some_and(|p| {
-            p.covered.contains(&(fcx.namespace.to_string(), item.name.clone()))
-        });
+        let covered = connection && !on.is_empty();
 
         let mut protocol = Self {
             name: &item.name,
@@ -130,7 +135,11 @@ impl<'c, 'r> Protocol<'c, 'r> {
         // package's facts, which only the package's module has.
         protocol.open = match handshake.filter(|_| opening.per_protocol) {
             Some(handshake) => format!(
-                "the package's `accept` / `serve` / `connect`, which run `{}` with this package's facts",
+                "{} `accept` / `serve` / `connect`, which run `{}` with this package's facts",
+                match in_set {
+                    Some(_) => on.iter().map(|c| format!("`{}`'s", c.path)).collect::<Vec<_>>().join(" or "),
+                    None => "the package's".to_string(),
+                },
                 handshake.name
             ),
             None => protocol.open_docs(fcx, parameters),
@@ -171,16 +180,19 @@ impl<'c, 'r> Protocol<'c, 'r> {
     }
 
     /// When the handshake compares schemas per protocol: the check the
-    /// `i`th function's call runs before it's sent, through `peer`.
+    /// `i`th function's call runs before it's sent, through `peer`. With
+    /// connection sets, one per set: `peer` may be on any of their connections,
+    /// also one the protocol isn't in, and each checks its own only.
     pub fn check(&self, fcx: &FileContext, i: usize, peer: &str) -> Option<rust::Tokens> {
         let function = self.checks[i]?;
         let helper = match self.asynchronous {
             true => "check_call_async",
             false => "check_call",
         };
-        Some(quote! {
-            $(format!("{}::{helper}", fcx.ctx.package_path))($peer, Self::PROTOCOL, $(function.to_string()))?;
-        })
+        let checks = fcx.ctx.connections.iter().map(|c| quote! {
+            $(format!("{}::{helper}", c.path))($peer, Self::PROTOCOL, $(function.to_string()))?;
+        });
+        Some(quote!($(for check in checks join ($['\r']) => $check)))
     }
 
     /// Whether the envelope is passed explicitly: anything but the envelope

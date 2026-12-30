@@ -37,15 +37,17 @@ pub fn generate(req: &GenerateRequest) -> Result<Vec<GeneratedFile>> {
     // With context
     let ctx = Context::new(req)?;
 
-    let package = ctx.package.as_ref().map(|p| package::render(&ctx, p)).transpose()?;
+    let connections = ctx.connections.iter()
+        .map(|p| package::render(&ctx, p))
+        .collect::<Result<Vec<_>>>()?;
 
     let schemas = ctx.emitted.iter()
         .map(|(ns, units)| schema::render(&ctx, ns, units))
         .collect::<Result<Vec<Rendered>>>()?;
     
     match req.mode {
-        Mode::Code => layout::code(&ctx, schemas, package),
-        Mode::Lib  => layout::lib(&ctx, schemas, package),
+        Mode::Code => layout::code(&ctx, schemas, connections),
+        Mode::Lib  => layout::lib(&ctx, schemas, connections),
     }
 }
 
@@ -85,5 +87,6 @@ impl Needs {
 
 
 /// The package module's file in `code` mode, and so the one root name a
-/// schema can't take there. In `lib` mode it's the crate root instead.
+/// schema can't take there. In `lib` mode it's the crate root instead. A
+/// connection set's module is named `<set>_connection` in both.
 const PACKAGE_MODULE: &str = "connection";

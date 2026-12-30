@@ -10,7 +10,7 @@ use crate::genco::{
 use crate::ident::ident;
 
 //
-use comline_codegen::{GenerateRequest, Mode, facts, linking, opening::Opening, validation::Validation};
+use comline_codegen::{GenerateRequest, Mode, facts, linking, opening::Opening, sets, validation::Validation};
 use comline_codegen::symbols::error_names;
 use comline_core::schema::ir::frozen::unit::FrozenUnit;
 use comline_core::schema::ir::frozen::unit_items;
@@ -38,11 +38,9 @@ pub struct Context<'r> {
     /// What each value's validation runs, across every schema.
     pub validation: Validation<'r>,
 
-    /// Where the package module lives: `crate::package` (code) or `crate` (lib).
-    pub package_path: String,
-
-    /// The package's `Services` / `serve`, which schema files refer to.
-    pub package: Option<Package>,
+    /// The package's `Services` / `serve`, which schema files refer to: one, or
+    /// one per connection set. Empty for a package with no connection.
+    pub connections: Vec<Package<'r>>,
 }
 
 impl<'r> Context<'r> {
@@ -58,22 +56,16 @@ impl<'r> Context<'r> {
         // one this crate doesn't emit (std's, under `external_std`).
         let validation = Validation::new(&req.schemas);
 
-        let package_path = match req.mode {
-            Mode::Code => format!("crate::{PACKAGE_MODULE}"),
-            Mode::Lib => "crate".to_string(),
-        };
-
         // The package's `Services`, `serve` and the rest, which each
         // protocol's file refers to rather than repeating.
-        let package = package::plan(req, &split.emitted)?;
+        let connections = package::plan(req, &split.emitted)?;
 
         let ctx = Self {
             req,
             emitted: split.emitted,
             needs_std_dependency: split.needs_std_dependency,
             validation,
-            package_path,
-            package,
+            connections,
         };
 
         ctx.check_reserved()?;
@@ -86,6 +78,17 @@ impl<'r> Context<'r> {
         Encoding::of(&self.req.wire, &self.req.wire_format)
     }
 
+    /// The package's one connection, for a package that has one and no
+    /// connection sets.
+    pub fn package(&self) -> Option<&Package<'r>> {
+        self.connections.iter().find(|c| c.set.is_none())
+    }
+
+    /// Whether the protocol `namespace::name` is in a connection set.
+    pub fn in_a_set(&self, namespace: &str, name: &str) -> bool {
+        self.req.connection_sets.iter().any(|set| sets::member(set, namespace, name).is_some())
+    }
+
     /// What a protocol with these `parameters` opens with: its envelope, the
     /// format that carries, and its handshake. The kernel's choice.
     pub fn opening(&self, parameters: &[FrozenUnit]) -> Result<Opening<'r>> {
@@ -96,9 +99,18 @@ impl<'r> Context<'r> {
     /// module declares there (`lib`), nor be the package module's own file
     /// (`code`).
     fn check_reserved(&self) -> Result<()> {
-        let Some(package) = &self.package else { return Ok(()) };
-        
         for (namespace, _) in self.emitted.iter() {
+            // A set's module is a file beside the schemas' in both modes. Core
+            // refuses the name too; this catches a request built by hand.
+            let first = facts::namespace_segments(namespace).next().unwrap_or_default();
+            if let Some(set) = self.connections.iter().find(|c| c.set.is_some() && c.module() == Some(first)) {
+                eyre::bail!(
+                    "a schema named `{first}` would take the module of the connection set `{}` - rename either",
+                    set.set.unwrap_or_default()
+                );
+            }
+
+            let Some(package) = self.package() else { continue };
             match self.req.mode {
                 Mode::Lib => {
                     let first = facts::namespace_segments(namespace)
@@ -162,7 +174,7 @@ impl<'c, 'r> FileContext<'c, 'r> {
             units,
             taken: declared_names(units)
                 .into_iter()
-                .chain(derived_names(ctx.req, units).into_iter().map(|derived| derived.name))
+                .chain(derived_names(ctx.req, namespace, units).into_iter().map(|derived| derived.name))
                 .collect(),
             imports: imports::schema_imports(ctx.req, namespace, units),
             errors: error_names(units)
@@ -276,5 +288,6 @@ pub fn test_request(schemas: Vec<(String, Vec<FrozenUnit>)>) -> GenerateRequest 
         dependencies: vec![],
         provenance: Default::default(),
         linked: Default::default(),
+        connection_sets: vec![],
     }
 }

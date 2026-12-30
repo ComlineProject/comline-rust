@@ -77,6 +77,7 @@ each row, see [`FEATURES.md`](FEATURES.md) (or [`features.json`](features.json))
 | the `msgpack@1` format <br><sub>`format-msgpack`</sub> | ✅ supported |
 | bounds <br><sub>`bounds`</sub> | ✅ supported |
 | single characters <br><sub>`chars`</sub> | ✅ supported |
+| connection sets <br><sub>`connection-sets`</sub> | ✅ supported |
 
 <!-- features:end -->
 
