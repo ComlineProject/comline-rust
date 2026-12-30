@@ -13,7 +13,6 @@ use crate::ident::ident;
 //
 use comline_codegen::{GeneratedFile, LinkedPackage};
 use comline_codegen::modules::{NamespaceTree, TreeLayout};
-use comline_core::schema::ir::frozen::unit::FrozenUnit;
 
 //
 use eyre::Result;
@@ -31,7 +30,7 @@ pub fn code(
     let mut files = Vec::new();
 
     for Rendered { namespace, tokens, needs } in schemas {
-        let notes = dependency_notes(ctx, &namespace, &needs);
+        let notes = dependency_notes(ctx, &needs);
         files.push(GeneratedFile {
             path: PathBuf::from(format!("{namespace}.rs")),
             contents: format!("{notes}{}", with_header(&header, &tokens.to_file_string()?)),
@@ -152,24 +151,21 @@ fn with_header(header: &str, body: &str) -> String {
 
 /// The `code` mode file's notes of what to add to the consumer's
 /// `Cargo.toml`, each the line to add, in the order they open the file.
-fn dependency_notes(ctx: &Context, namespace: &str, needs: &Needs) -> String {
+fn dependency_notes(ctx: &Context, needs: &Needs) -> String {
     let mut notes = String::new();
 
-    // A protocol already needs the runtime, and says so by using it
-    // throughout; validation alone is easy to miss.
-    if needs.runtime && !has_protocol(ctx, namespace) {
-        notes.push_str(&format!(
-            "// This file uses `comline_runtime` - add it to your Cargo.toml:\n\
-             // comline-runtime = {{ git = \"{RUNTIME_GIT}\", rev = \"{RUNTIME_REV}\" }}\n"
-        ));
-    }
-
-    // The async driver is behind a runtime feature, which nothing in the
-    // code itself would tell a reader.
+    // The code shows that it uses the runtime, but not which revision it was
+    // generated for.
     if needs.async_driver {
+        // The async driver is behind a runtime feature as well.
         notes.push_str(&format!(
             "// This file uses `comline_runtime`'s async driver - enable its feature in your Cargo.toml:\n\
              // comline-runtime = {{ git = \"{RUNTIME_GIT}\", rev = \"{RUNTIME_REV}\", features = [\"async\"] }}\n"
+        ));
+    } else if needs.runtime {
+        notes.push_str(&format!(
+            "// This file uses `comline_runtime` - add it to your Cargo.toml:\n\
+             // comline-runtime = {{ git = \"{RUNTIME_GIT}\", rev = \"{RUNTIME_REV}\" }}\n"
         ));
     }
 
@@ -207,16 +203,6 @@ fn linked_crates<'r>(ctx: &Context<'r>, needs: &Needs) -> Vec<(&'r str, &'r Link
         .filter(|(name, _)| needs.linked.contains(*name))
         .map(|(name, package)| (name.as_str(), package))
         .collect()
-}
-
-
-/// Whether the schema `namespace` declares a protocol.
-fn has_protocol(ctx: &Context, namespace: &str) -> bool {
-    ctx.emitted
-        .iter()
-        .filter(|(ns, _)| ns == namespace)
-        .flat_map(|(_, units)| units)
-        .any(|unit| matches!(unit, FrozenUnit::Protocol(_)))
 }
 
 
