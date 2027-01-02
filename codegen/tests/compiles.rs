@@ -209,7 +209,7 @@ fn rpc_default_schema() -> Vec<FrozenUnit> {
     })]
 }
 
-/// `@handshake = "none"`, marked `@unverified` with the set core freezes,
+/// `@handshake = "none"`, marked `@waives` with the set core freezes,
 /// over `envelope` (or the package default when `None`): the helpers must
 /// compile against the runtime's `NoHandshake` and `connect_with`.
 fn legacy_schema(name: &str, envelope: Option<&str>) -> Vec<FrozenUnit> {
@@ -219,10 +219,10 @@ fn legacy_schema(name: &str, envelope: Option<&str>) -> Vec<FrozenUnit> {
             value: ConfigValue::Str("none".into()),
         },
         FrozenUnit::Property {
-            name: "unverified".into(),
+            name: "waives".into(),
             value: ConfigValue::Str("the gateway predates Comline".into()),
         },
-        FrozenUnit::Unverified(vec![
+        FrozenUnit::GivenUp(vec![
             Guarantee::SchemaAgreement,
             Guarantee::WireAgreement,
         ]),
@@ -694,11 +694,12 @@ protocol Desk {
 "#;
 
 fn validated_schemas() -> Vec<(String, Vec<FrozenUnit>)> {
-    use comline_core::package::stdlib;
+    use comline_core::package::embedded::STD;
     use comline_core::schema::ir::compiler::interpreter::incremental::IncrementalInterpreter;
     use comline_core::schema::ir::compiler::Compile;
     // std's own `validators.ids`, as every build gets it.
-    let (_, std_validators) = stdlib::schemas()
+    let (_, std_validators) = STD
+        .schemas()
         .find(|(namespace, _)| namespace.join("/") == "std/validators")
         .expect("std ships validators");
     vec![

@@ -67,7 +67,7 @@ pub fn render_lockstep_dispatcher(fcx: &FileContext, protocol: &Protocol) -> Res
     };
 
     Ok(quote! {
-        $(&protocol.unverified)
+        $(&protocol.waives)
         pub struct $(&name)<$(&s)>(pub $(&s));
 
         impl<$(&s): $(&protocol.ident)> $(fcx.mark("Dispatch")) for $(&name)<$(&s)> {
@@ -130,7 +130,7 @@ pub fn render_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens
     let arms = render_dispatch_arms(fcx, &protocol.functions, &calls, "peer.format()", "peer", false, protocol.by_id);
 
     quote! {
-        $(&protocol.unverified)
+        $(&protocol.waives)
         $(if protocol.covered { #[doc(hidden)] })
         pub struct $(&name)<$(&s)>(pub $(&s));
 
@@ -195,7 +195,7 @@ pub fn render_async_dispatcher(fcx: &FileContext, protocol: &Protocol) -> rust::
     let arms = render_dispatch_arms(fcx, &protocol.functions, &calls, "peer.format()", "peer", true, protocol.by_id);
 
     quote! {
-        $(&protocol.unverified)
+        $(&protocol.waives)
         $(if protocol.covered { #[doc(hidden)] })
         pub struct $(&name)<$(&s)>(pub $(&s));
 

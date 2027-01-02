@@ -78,7 +78,7 @@ pub fn render_client(fcx: &FileContext, protocol: &Protocol) -> Result<rust::Tok
     let (format, format_name) = protocol.format(fcx);
 
     Ok(quote! {
-        $(&protocol.unverified)
+        $(&protocol.waives)
         pub struct $(&name)<$(&t), $(&w), $(&o) = $(fcx.mark("DefaultObserver"))>(pub $(&client_ty));
 
         impl<$(&t): $(&transport), $(&w): $(&wire_format), $(&o): $(fcx.mark("Observer"))> $(&name)<$(&t), $(&w), $(&o)> {
@@ -121,7 +121,7 @@ pub fn render_sender(fcx: &FileContext, protocol: &Protocol) -> rust::Tokens {
     let p = fcx.type_param("P");
 
     quote! {
-        $(&protocol.unverified)
+        $(&protocol.waives)
         $(render_docs(Some(&format!(
             "Calls protocol `{}` on the other end of a connection: the peer a\n`{}` reaches, or the one a handler was given.",
             protocol.name, fcx.mark_text("Connection")
@@ -149,7 +149,7 @@ pub fn render_async_sender(fcx: &FileContext, protocol: &Protocol) -> rust::Toke
     let p = fcx.type_param("P");
 
     quote! {
-        $(&protocol.unverified)
+        $(&protocol.waives)
         $(render_docs(Some(&format!(
             "Calls protocol `{}` on the other end of a connection: the peer an\n`{}`'s handle reaches, or the one a handler was given.",
             protocol.name, fcx.mark_text("AsyncConnection")

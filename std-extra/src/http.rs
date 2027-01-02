@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// Canonical digest of the frozen IR this file was generated from — what
 /// a package that links this crate checks it was generated against.
-pub const IR_HASH: u64 = 0x71bfecf88fb5c96b;
+pub const IR_HASH: u64 = 0x1ef6eaae53879dc8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum HttpMethod {
