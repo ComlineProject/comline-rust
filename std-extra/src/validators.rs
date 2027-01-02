@@ -3,4 +3,4 @@
 
 /// Canonical digest of the frozen IR this file was generated from — what
 /// a package that links this crate checks it was generated against.
-pub const IR_HASH: u64 = 0x8a88832e09a10d8f;
+pub const IR_HASH: u64 = 0x0f9bc33669263537;

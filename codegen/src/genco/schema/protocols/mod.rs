@@ -30,7 +30,7 @@ use functions::Function;
 use comline_codegen::{connections, facts};
 use comline_core::schema::ir::frozen::unit::{FrozenUnit, Guarantee};
 use comline_core::schema::ir::frozen::unit_items;
-use comline_core::schema::ir::unverified;
+use comline_core::schema::ir::waiver;
 
 //
 use eyre::Result;
@@ -61,9 +61,9 @@ pub struct Protocol<'c, 'r> {
     /// A handshake other than the one the runtime's constructors run, and not `none`: run by its mapped type.
     pub custom_handshake: Option<Encoding<'r>>,
 
-    /// What an `@unverified` protocol gives up, for its dispatcher's and
+    /// What a `@waives` protocol gives up, for its dispatcher's and
     /// client's docs.
-    pub unverified: rust::Tokens,
+    pub waives: rust::Tokens,
 
     /// On a connection: the number its frames carry.
     pub number: u16,
@@ -124,7 +124,7 @@ impl<'c, 'r> Protocol<'c, 'r> {
             asynchronous: connection && req.async_api,
             no_handshake: handshake.is_none(),
             custom_handshake: handshake.filter(|h| !h.is_runtime_default_handshake()),
-            unverified: render_unverified_docs(parameters),
+            waives: render_waiver_docs(parameters),
             number: addressing.as_ref().map_or(0, |a| a.protocol),
             by_id: addressing.as_ref().is_some_and(|a| a.by_id),
             checks,
@@ -251,23 +251,23 @@ pub fn render_protocol(fcx: &FileContext, item: &unit_items::Protocol) -> Result
 }
 
 
-/// Doc lines naming what an `@unverified` protocol gives up, and why. Empty
+/// Doc lines naming what a `@waives` protocol gives up, and why. Empty
 /// for a protocol that gives nothing up.
 ///
 /// The reasons are the ones the protocol was frozen with
-/// ([`unverified::frozen_reasons`]); nothing is recomputed from the
+/// ([`waiver::frozen_reasons`]); nothing is recomputed from the
 /// encodings.
-fn render_unverified_docs(parameters: &[FrozenUnit]) -> rust::Tokens {
-    let set = unverified::frozen_set(parameters);
+fn render_waiver_docs(parameters: &[FrozenUnit]) -> rust::Tokens {
+    let set = waiver::frozen_set(parameters);
     if set.is_empty() {
         return quote!();
     }
 
-    let mut docs = vec![format!("**Unverified:** gives up {}.", unverified::describe(set))];
+    let mut docs = vec![format!("**Waives:** {}.", waiver::describe(set))];
     // One reason for everything given up reads once; a keyed one, per
     // guarantee that says something different.
     let mut groups: Vec<(Vec<Guarantee>, String)> = vec![];
-    for (guarantee, reason) in unverified::frozen_reasons(parameters) {
+    for (guarantee, reason) in waiver::frozen_reasons(parameters) {
         let Some(reason) = reason else { continue };
         match groups.iter_mut().find(|(_, r)| *r == reason) {
             Some((guarantees, _)) => guarantees.push(guarantee),
@@ -277,7 +277,7 @@ fn render_unverified_docs(parameters: &[FrozenUnit]) -> rust::Tokens {
     let several = groups.len() > 1 || groups.iter().any(|(guarantees, _)| guarantees.len() < set.len());
     for (guarantees, reason) in groups {
         docs.push(match several {
-            true => format!("Reason given for {}: {reason}", unverified::describe(&guarantees)),
+            true => format!("Reason given for {}: {reason}", waiver::describe(&guarantees)),
             false => format!("Reason given: {reason}"),
         });
     }
