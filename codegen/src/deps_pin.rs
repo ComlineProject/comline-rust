@@ -37,5 +37,5 @@ pub const RUNTIME_REV: &str = "ec58d7371d8fa10656a44e220bca771f36af7143";
 pub const STD_GIT: &str = "https://github.com/ComlineProject/comline-rust";
 
 //
-pub const STD_REV: &str = "898d1a75828ac537aad2446dd416f8b3b33bcdeb";
+pub const STD_REV: &str = "6f72024bcf2506453c8412cd5387943518b144dd";
 
